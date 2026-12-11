@@ -26,6 +26,10 @@ import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.context.UseOnContext;
 import net.neoforged.neoforge.fluids.FluidUtil;
 
 /**
@@ -104,6 +108,17 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hitResult) {
+        // A block in hand is placed on top of the tank, never used to open the screen. Vanilla would do that by
+        // itself if the model were a plain cube; here the recessed glass frame makes the ray report an inner side
+        // face, the cell the game wants to place into lands in the solid rim and the click falls through to the
+        // screen. This mod needs a waystone directly above the tank, so placement is routed explicitly. An empty
+        // hand (or a non-block item, buckets included) still opens the screen as before.
+        if (stack.getItem() instanceof BlockItem blockItem) {
+            ItemInteractionResult placed = placeAbove(blockItem, pos, player, hand, hitResult);
+            if (placed != ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
+                return placed;
+            }
+        }
         if (!XppSettings.current().allowBucketInteraction()) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
@@ -117,6 +132,28 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
         // Lets buckets, and any modded fluid container, fill or drain the tank through the standard capability.
         return FluidUtil.interactWithFluidHandler(player, hand, tank.getFluidHandler(hitResult.getDirection()))
                 ? ItemInteractionResult.SUCCESS
+                : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    }
+
+    /**
+     * Places the held block straight above the tank, as if the player had clicked the top face, and returns
+     * {@code PASS_TO_DEFAULT_BLOCK_INTERACTION} when that is not possible so the caller can carry on.
+     *
+     * <p>The click face is rewritten to {@link Direction#UP} instead of being obeyed: the recessed model means the
+     * real hit is almost never the face the player aimed at. Placement still runs through {@link BlockItem#place},
+     * so survival item consumption, block-specific placement rules and neighbour updates all behave normally.
+     */
+    private static ItemInteractionResult placeAbove(BlockItem blockItem, BlockPos pos, Player player,
+                                                    InteractionHand hand, BlockHitResult hitResult) {
+        BlockPos above = pos.above();
+        Level level = player.level();
+        if (!level.getBlockState(above).canBeReplaced()) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
+        BlockHitResult topFace = new BlockHitResult(hitResult.getLocation(), Direction.UP, pos, hitResult.isInside());
+        BlockPlaceContext context = new BlockPlaceContext(new UseOnContext(player, hand, topFace));
+        return blockItem.place(context).consumesAction()
+                ? ItemInteractionResult.sidedSuccess(level.isClientSide())
                 : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 

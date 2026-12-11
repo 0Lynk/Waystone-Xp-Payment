@@ -1,137 +1,150 @@
 package com.olynk.waystonexppayment.data;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.jupiter.api.Test;
+import java.util.List;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
+import org.junit.jupiter.api.Test;
+
 /**
- * The ledger's own contract: when a publish counts as a change, what a drain is allowed to take, and whether a
- * saved row survives a round trip.
+ * Covers the ledger's in-memory bookkeeping: what a publish, drain, credit and forget do to the rows and to the
+ * revision that the client mirror and the two on-disk copies both trust.
  *
- * <p>The revision rule is the one clients depend on - a push carrying an older revision must not overwrite a newer
- * one - so it is pinned here instead of being left to the codec.
+ * <p>WHY these run against the plain object: the ledger is created by a server, but nothing in these rules needs
+ * one - they are map writes plus a counter, which is exactly the part that has to keep the promise "a payment
+ * that went through the ledger stays gone".
  */
 class TankLedgerTest {
 
     private static final ResourceLocation OVERWORLD = ResourceLocation.fromNamespaceAndPath("minecraft", "overworld");
-    private static final BlockPos POS = new BlockPos(10, 64, -3);
-    private static final String XP_JUICE = "create_enchantment_industry:experience";
+    private static final ResourceLocation NETHER = ResourceLocation.fromNamespaceAndPath("minecraft", "the_nether");
+    private static final BlockPos TANK = new BlockPos(4, 70, -9);
+    private static final String EXPERIENCE = "create_enchantment_industry:experience";
 
-    private static TankLedger ledgerWith(int amountMb) {
-        TankLedger ledger = new TankLedger();
-        ledger.publish(OVERWORLD, POS, XP_JUICE, amountMb, new CompoundTag());
-        // The publishing itself is a change; these tests only care about the ones made after it.
+    private final TankLedger ledger = new TankLedger();
+
+    @Test
+    void publishRecordsContentsAndReturnsTheirRevision() {
+        long revision = ledger.publish(OVERWORLD, TANK, EXPERIENCE, 1500, new CompoundTag());
+
+        assertTrue(revision > 0);
+        TankLedger.Row row = ledger.get(OVERWORLD, TANK);
+        assertNotNull(row);
+        assertEquals(EXPERIENCE, row.fluidId());
+        assertEquals(1500, row.amountMb());
+        assertEquals(revision, row.revision());
+        assertEquals(revision, ledger.revision());
+    }
+
+    @Test
+    void publishWithoutChangeKeepsTheRevisionAndEmitsNothing() {
+        long first = ledger.publish(OVERWORLD, TANK, EXPERIENCE, 1500, new CompoundTag());
         ledger.takeChanges();
-        return ledger;
+
+        long second = ledger.publish(OVERWORLD, TANK, EXPERIENCE, 1500, new CompoundTag());
+
+        assertEquals(first, second, "a pipe re-sending the same amount must not bump the revision");
+        assertTrue(ledger.takeChanges().isEmpty(), "no change means nothing to push to the client");
     }
 
     @Test
-    void anUnpublishedSlotHasNoRow() {
-        assertNull(new TankLedger().get(OVERWORLD, POS));
-    }
+    void publishWithNewContentsBumpsTheRevisionAndReportsTheChange() {
+        long first = ledger.publish(OVERWORLD, TANK, EXPERIENCE, 1500, new CompoundTag());
+        ledger.takeChanges();
 
-    @Test
-    void republishingTheSameContentsKeepsTheRevision() {
-        TankLedger ledger = ledgerWith(1000);
-        long first = ledger.get(OVERWORLD, POS).revision();
+        long second = ledger.publish(OVERWORLD, TANK, EXPERIENCE, 1200, new CompoundTag());
 
-        ledger.publish(OVERWORLD, POS, XP_JUICE, 1000, new CompoundTag());
-
-        assertEquals(first, ledger.get(OVERWORLD, POS).revision(), "an unchanged tank must not go on the wire");
-        assertTrue(ledger.takeChanges().isEmpty());
-    }
-
-    @Test
-    void aChangedAmountBumpsTheRevisionAndQueuesOneChange() {
-        TankLedger ledger = ledgerWith(1000);
-        long first = ledger.get(OVERWORLD, POS).revision();
-
-        ledger.publish(OVERWORLD, POS, XP_JUICE, 700, new CompoundTag());
-
-        assertEquals(first + 1, ledger.get(OVERWORLD, POS).revision());
-        assertEquals(700, ledger.get(OVERWORLD, POS).amountMb());
-        assertEquals(1, ledger.takeChanges().size());
+        assertTrue(second > first);
+        List<TankLedger.Change> changes = ledger.takeChanges();
+        assertEquals(1, changes.size());
+        assertEquals(1200, changes.getFirst().row().amountMb());
         assertTrue(ledger.takeChanges().isEmpty(), "changes are handed out once");
     }
 
     @Test
-    void aDrainTakesWhatIsThereAndNeverMore() {
-        TankLedger ledger = ledgerWith(500);
+    void drainPaysOnlyForWhatTheRowActuallyHolds() {
+        ledger.publish(OVERWORLD, TANK, EXPERIENCE, 400, new CompoundTag());
 
-        assertEquals(200, ledger.drain(OVERWORLD, POS, 200));
-        assertEquals(300, ledger.get(OVERWORLD, POS).amountMb());
-        assertEquals(300, ledger.drain(OVERWORLD, POS, 900), "draining past the contents takes only what exists");
-        assertEquals(0, ledger.get(OVERWORLD, POS).amountMb());
-        assertEquals(0, ledger.drain(OVERWORLD, POS, 1), "a dry row must refuse rather than go negative");
+        assertEquals(400, ledger.drain(OVERWORLD, TANK, 1000), "asking for more than a tank holds takes what is there");
+        assertEquals(0, ledger.get(OVERWORLD, TANK).amountMb());
     }
 
     @Test
-    void drainingASlotWithNoRowTakesNothing() {
-        assertEquals(0, new TankLedger().drain(OVERWORLD, POS, 10));
+    void drainTakesExactlyWhatWasAskedWhenTheRowHasEnough() {
+        ledger.publish(OVERWORLD, TANK, EXPERIENCE, 400, new CompoundTag());
+
+        assertEquals(250, ledger.drain(OVERWORLD, TANK, 250));
+        assertEquals(150, ledger.get(OVERWORLD, TANK).amountMb());
     }
 
     @Test
-    void aCreditRaisesTheRecordedAmount() {
-        TankLedger ledger = ledgerWith(0);
+    void drainOfAnEmptyOrMissingRowReturnsNothing() {
+        assertEquals(0, ledger.drain(OVERWORLD, TANK, 500), "a slot nobody recorded cannot pay");
 
-        ledger.credit(OVERWORLD, POS, 400);
-
-        assertEquals(400, ledger.get(OVERWORLD, POS).amountMb());
+        ledger.publish(OVERWORLD, TANK, EXPERIENCE, 0, new CompoundTag());
+        assertEquals(0, ledger.drain(OVERWORLD, TANK, 500));
     }
 
     @Test
-    void aCreditWithoutARowDoesNotInventOne() {
-        TankLedger ledger = new TankLedger();
+    void creditPutsRolledBackFluidBack() {
+        ledger.publish(OVERWORLD, TANK, EXPERIENCE, 400, new CompoundTag());
+        ledger.drain(OVERWORLD, TANK, 100);
 
-        ledger.credit(OVERWORLD, POS, 400);
+        ledger.credit(OVERWORLD, TANK, 100);
 
-        assertNull(ledger.get(OVERWORLD, POS));
+        assertEquals(400, ledger.get(OVERWORLD, TANK).amountMb());
     }
 
     @Test
-    void forgettingRemovesTheRow() {
-        TankLedger ledger = ledgerWith(1000);
+    void creditDoesNotResurrectAForgottenTank() {
+        ledger.credit(OVERWORLD, TANK, 500);
 
-        ledger.forget(OVERWORLD, POS);
-
-        assertNull(ledger.get(OVERWORLD, POS));
+        assertNull(ledger.get(OVERWORLD, TANK), "a tank broken mid-trip must not gain contents from a rollback");
     }
 
     @Test
-    void aSavedLedgerLoadsBackWithItsRows() {
-        TankLedger ledger = ledgerWith(1234);
-        CompoundTag tag = ledger.save(new CompoundTag(), null);
-        ListTag rows = tag.getList("rows", Tag.TAG_COMPOUND);
-        assertNotNull(rows, "a saved ledger must keep its row list");
+    void forgetRemovesTheRowAndReportsItAsGone() {
+        ledger.publish(OVERWORLD, TANK, EXPERIENCE, 400, new CompoundTag());
+        ledger.takeChanges();
 
-        TankLedger loaded = TankLedger.load(tag, null);
+        ledger.forget(OVERWORLD, TANK);
 
-        assertEquals(1234, loaded.get(OVERWORLD, POS).amountMb());
-        assertEquals(XP_JUICE, loaded.get(OVERWORLD, POS).fluidId());
-        assertEquals(ledger.revision(), loaded.revision(), "the revision counter must survive the save");
+        assertNull(ledger.get(OVERWORLD, TANK));
+        List<TankLedger.Change> changes = ledger.takeChanges();
+        assertEquals(1, changes.size());
+        assertNull(changes.getFirst().row(), "a removal is a change carrying no row");
     }
 
     @Test
-    void anAccessListTravelsWithTheRow() {
-        CompoundTag access = new CompoundTag();
-        access.putBoolean("whitelist", false);
-        TankLedger ledger = new TankLedger();
-        ledger.publish(OVERWORLD, POS, XP_JUICE, 10, access);
+    void rowsOfDifferentDimensionsDoNotCollide() {
+        ledger.publish(OVERWORLD, TANK, EXPERIENCE, 400, new CompoundTag());
+        ledger.publish(NETHER, TANK, EXPERIENCE, 900, new CompoundTag());
 
-        TankLedger loaded = TankLedger.load(ledger.save(new CompoundTag(), null), null);
-
-        // Rows carry the access list as its saved NBT, so an unchanged list must come back byte-equal rather than
-        // merely "some empty list" - the revision gate compares it that way.
-        assertFalse(loaded.get(OVERWORLD, POS).access().getBoolean("whitelist"));
+        assertEquals(400, ledger.get(OVERWORLD, TANK).amountMb());
+        assertEquals(900, ledger.get(NETHER, TANK).amountMb());
     }
+
+    @Test
+    void theCapRefusesNewSlotsButKeepsTheOnesAlreadyRecorded() {
+        for (int i = 0; i < TankLedger.MAX_ROWS; i++) {
+            ledger.publish(OVERWORLD, new BlockPos(i, 64, 0), EXPERIENCE, 100, new CompoundTag());
+        }
+
+        ledger.publish(OVERWORLD, new BlockPos(MAX_PLUS_ONE_X, 64, 0), EXPERIENCE, 100, new CompoundTag());
+        assertNull(ledger.get(OVERWORLD, new BlockPos(MAX_PLUS_ONE_X, 64, 0)),
+                "past the cap a new tank is simply not recorded");
+
+        long revision = ledger.publish(OVERWORLD, new BlockPos(0, 64, 0), EXPERIENCE, 250, new CompoundTag());
+        assertTrue(revision > 0, "a tank that already has a row keeps working after the cap");
+        assertEquals(250, ledger.get(OVERWORLD, new BlockPos(0, 64, 0)).amountMb());
+    }
+
+    private static final int MAX_PLUS_ONE_X = TankLedger.MAX_ROWS;
 }

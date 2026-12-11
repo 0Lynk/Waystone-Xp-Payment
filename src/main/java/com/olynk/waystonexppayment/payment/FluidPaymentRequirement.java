@@ -73,25 +73,27 @@ public final class FluidPaymentRequirement implements WarpRequirement {
         return blockEntity instanceof XpPaymentTankBlockEntity tank ? tank : null;
     }
 
-    @Nullable
-    private TankLedger.Row ledgerRow() {
-        if (level.isLoaded(tankPos)) {
-            return null;
-        }
-        return TankLedger.get(level.getServer()).get(level.dimension().location(), tankPos);
-    }
-
     private PaymentSplit split(Player player) {
         XpPaymentTankBlockEntity tank = loadedTank();
+        TankLedger.Row row = TankLedger.get(level.getServer()).get(level.dimension().location(), tankPos);
         int poolXp;
         XpRate rate;
-        if (tank != null) {
+        if (tank != null && row != null) {
+            // WHY the smaller of the two: the chunk can load between this check and the drain, and a tank that
+            // loads adopts its row, so both copies are then live. A pipe that ran while the chunk was away leaves
+            // the row lower than the tank's own tag would have said; promising the larger number would bill the
+            // player for fluid that is already gone, and the shortfall would land on their own experience bar.
+            poolXp = Math.min(tank.poolXp(), FluidRates.xpValue(row.fluidId(), row.amountMb()));
+            rate = tank.rate();
+        } else if (tank != null) {
             poolXp = tank.poolXp();
             rate = tank.rate();
+        } else if (row != null) {
+            poolXp = FluidRates.xpValue(row.fluidId(), row.amountMb());
+            rate = FluidRates.rateForId(row.fluidId()).orElse(null);
         } else {
-            TankLedger.Row row = ledgerRow();
-            poolXp = row == null ? 0 : FluidRates.xpValue(row.fluidId(), row.amountMb());
-            rate = row == null ? null : FluidRates.rateForId(row.fluidId()).orElse(null);
+            poolXp = 0;
+            rate = null;
         }
         // No rate means no charge: a tank of an unregistered fluid is worth nothing, never a default rate. The
         // placeholder rate is inert - with poolXp = 0 no mB is ever converted with it.

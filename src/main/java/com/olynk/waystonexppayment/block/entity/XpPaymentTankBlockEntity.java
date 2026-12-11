@@ -261,10 +261,10 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
-        // FluidTank's helpers put the fluid under the conventional "Fluid" key of the tag they are handed, so we
-        // hand them our own tag instead of nesting another wrapper. That keeps the block entity readable and
-        // writable with vanilla /data commands (verified on a live server).
-        tank.writeToNBT(registries, tag);
+        // WHY the fluid is deliberately not written here: the ledger is the durable copy of it. Writing both
+        // means two files that can disagree after an interrupted save, and the pair has no way to say which one
+        // is newer - the tank would come back full after a payment that already charged the player. One writer
+        // means no such question. A tank's tag still holds its access list and owner, which nothing else knows.
         tag.put("access", access.save());
         if (ownerId != null) {
             tag.putIntArray(OWNER_ID, UUIDUtil.uuidToIntArray(ownerId));
@@ -281,6 +281,8 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         // that state would overwrite the ledger row that still knows the truth.
         loading = true;
         try {
+            // A world saved before the ledger existed still has its contents in the tag; reading it here is what
+            // seeds the row for that tank below. Newer saves carry no "Fluid" key and this reads as empty.
             tank.readFromNBT(registries, tag);
             canonicaliseLoadedFluid();
             clampLoadedPoolToCapacity();
@@ -295,24 +297,19 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         int[] owner = tag.getIntArray(OWNER_ID);
         ownerId = owner.length == 4 ? UUIDUtil.uuidFromIntArray(owner) : null;
         ownerName = tag.getString(OWNER_NAME);
-        reconcileWithLedger();
+        adoptLedgerOrSeed();
     }
 
     /**
-     * Makes the contents just read from the world file agree with the ledger, and records this tank if it has no
-     * row yet.
+     * Takes this tank's contents from the ledger, or records the tag's contents when the ledger has no row yet.
      *
-     * <p>The ledger row is never older than the saved contents: a change made while the chunk is loaded publishes
-     * into the row and marks the block entity dirty in the same call, and a change made while the chunk is not
-     * loaded can only reach the ledger. So a row that holds less than the saved contents is the newer half of the
-     * pair - a payment went through the ledger while this chunk was away - and the saved contents are what the
-     * world file still believes. Adopting the row is what makes that payment stick instead of being refunded by
-     * the tank's own stale copy.
-     *
-     * <p>A row that holds more than the saved contents cannot be produced by that history, so it is a leftover
-     * from an interrupted save and the loaded tank simply takes its place.
+     * <p>WHY the row always wins, even when it holds more than the tag did: the tag is no longer written, so the
+     * only contents it can carry are leftovers from before this change, or a value an admin wrote with
+     * {@code /data}. The ledger is the one the payment path drains, so making anything else authoritative would
+     * reopen the split this refactor closed. A row that names a fluid this instance does not have cannot be
+     * honoured and the tag is recorded in its place instead.
      */
-    private void reconcileWithLedger() {
+    private void adoptLedgerOrSeed() {
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
@@ -323,13 +320,10 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
             publishToLedger();
             return;
         }
-        if (row.amountMb() < tank.getFluidAmount()) {
-            adoptLedgerContents(row);
-        } else {
-            publishToLedger();
-        }
+        adoptLedgerContents(row);
     }
 
+    /**
     /** Puts the ledger's amount into the tank, resolving the fluid by id when it is not the one already stored. */
     private void adoptLedgerContents(TankLedger.Row row) {
         FluidStack stored = tank.getFluid();

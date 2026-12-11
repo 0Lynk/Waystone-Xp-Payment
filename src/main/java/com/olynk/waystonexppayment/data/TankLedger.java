@@ -22,13 +22,15 @@ import net.minecraft.world.level.saveddata.SavedData;
  * The contents of every payment tank this server has seen, saved once per world.
  *
  * <p>WHY this is the record and the block entity is not: a tank can pay for a trip while its chunk is not
- * loaded, and the block entity holding the saved NBT is then not in memory to be corrected. Keeping the pool
- * here means the drain and the saved contents are the same fact, because the block entity publishes into this
- * ledger whenever it changes and re-hydrates from it when it loads - the two cannot disagree.
+ * loaded, and the block entity holding the saved NBT is then not in memory to be corrected. The tank's saved tag
+ * therefore no longer carries the fluid at all - this file is the only durable copy, so the two cannot disagree
+ * after an interrupted save. The block entity publishes into the ledger whenever it changes and re-hydrates from
+ * it when it loads.
  *
  * <p>The {@code revision} counter is what makes the copy the client holds safe to trust: a row carries the
  * revision it changed at, and a message carrying an older revision is dropped. Without it a full sync racing a
- * single drain on the wire would leave a payment button lit over an empty tank.
+ * single drain on the wire would leave a payment button lit over an empty tank. The same counter picks the newer
+ * of the two files when they disagree (see {@link #MIRROR_SUFFIX}).
  */
 public final class TankLedger extends SavedData {
 
@@ -63,14 +65,64 @@ public final class TankLedger extends SavedData {
     public record Change(ResourceLocation dimension, BlockPos pos, @Nullable Row row, long revision) {
     }
 
+    /**
+     * Suffix of the second copy of the file, written alongside the first one.
+     *
+     * <p>WHY a mirror at all: the ledger now decides what a tank holds, so losing the file loses the contents of
+     * every tank in the world. Minecraft writes a saved-data file in place, so a crash mid-write leaves a
+     * truncated file that reads as an empty ledger. Two files written in the same pass, each carrying the
+     * revision it was written at, means the newest readable copy wins on load and the stale one is repaired on
+     * the next save - the same trick EnderStorage uses with its two .dat files.
+     */
+    public static final String MIRROR_SUFFIX = "_mirror";
+
     private final Map<String, Row> rows = new HashMap<>();
     private final transient List<Change> changes = new ArrayList<>();
     private long revision;
     private boolean warnedAboutCap;
 
+    /**
+     * The twin file this one keeps in step, or null on the twin itself and before {@link #get} has wired them.
+     *
+     * <p>Transient and one-way: only the instance handed out by {@link #get} mirrors into the other, so a save
+     * cannot bounce between the two.
+     */
+    @Nullable
+    private transient TankLedger mirror;
+
     public static TankLedger get(MinecraftServer server) {
-        return server.overworld().getDataStorage()
-                .computeIfAbsent(new SavedData.Factory<>(TankLedger::new, TankLedger::load), DATA_NAME);
+        var storage = server.overworld().getDataStorage();
+        TankLedger primary = storage.computeIfAbsent(
+                new SavedData.Factory<>(TankLedger::new, TankLedger::load), DATA_NAME);
+        TankLedger copy = storage.computeIfAbsent(
+                new SavedData.Factory<>(TankLedger::new, TankLedger::load), DATA_NAME + MIRROR_SUFFIX);
+        primary.adoptNewer(copy);
+        return primary;
+    }
+
+    /**
+     * Wires the mirror and takes its rows when they are newer than ours.
+     *
+     * <p>Runs once per ledger: {@link #get} is called from every fluid change of every tank, and re-wiring on
+     * each would re-read a map per call. The revision is the tie-breaker because it only ever grows and every
+     * mutation bumps it, so the copy carrying the higher one is the one that saw the later change.
+     */
+    private void adoptNewer(TankLedger copy) {
+        if (mirror != null) {
+            return;
+        }
+        mirror = copy;
+        if (copy.revision <= revision) {
+            return;
+        }
+        rows.clear();
+        rows.putAll(copy.rows);
+        revision = copy.revision;
+        setDirty();
+        WaystoneXpPaymentMod.LOGGER.warn(
+                "The tank ledger was recovered from its mirror copy at revision {}; the primary file was older, "
+                        + "which is what an interrupted save leaves behind",
+                revision);
     }
 
     public static String key(ResourceLocation dimension, BlockPos pos) {
@@ -196,7 +248,18 @@ public final class TankLedger extends SavedData {
         }
         tag.put(TAG_ROWS, list);
         tag.putLong(TAG_REVISION, revision);
+        if (mirror != null) {
+            mirror.receive(this);
+        }
         return tag;
+    }
+
+    /** Copies this ledger's rows into the mirror and asks for the mirror to be written too. */
+    private void receive(TankLedger source) {
+        rows.clear();
+        rows.putAll(source.rows);
+        revision = source.revision;
+        setDirty();
     }
 
     public static TankLedger load(CompoundTag tag, HolderLookup.Provider registries) {

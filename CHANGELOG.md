@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here.
 
+## 1.0.1 - 2026-12-12
+
+**A tank's contents now live in one file, so an interrupted save can no longer refund a payment or empty every tank.**
+No protocol change: 1.0.0 clients work unchanged.
+
+### Changed
+
+- **The ledger is the only durable copy of a tank's contents.** The block entity no longer writes its fluid to the
+  world file; it publishes to `waystone_xp_payment_ledger.dat` and re-hydrates from it on load. Two files that can
+  disagree after a crash are now one.
+- **The ledger is written twice**, to `…_ledger.dat` and `…_ledger_mirror.dat`, each carrying the revision it was
+  written at. On load the newer readable copy wins and repairs the older one, so a save cut off mid-write no longer
+  reads as "every tank is empty".
+- **A ledger row always wins over the tank's saved tag** (it is the only writer now). Worlds from 0.6.x and before,
+  which kept the fluid in the tag and have no ledger, are seeded from that tag once.
+- **A payment reads the smaller of the tank and the ledger row** when both are available, so a chunk that loads
+  between the check and the drain cannot be billed for fluid a pipe already took.
+- **Sneaking and right-clicking a tank no longer opens its screen**, matching the convention that sneaking means
+  "do not open that"; buckets still fill and drain, and a block in hand still lands on the top face.
+
+### Notes
+
+- `/data get block <tank>` no longer shows a `Fluid` key, and `/data merge block <tank> {Fluid:…}` no longer fills
+  one: both go through the tag the ledger now overrides. Fill through a pipe, a bucket, or any mod's fluid handler.
 ## 1.0.0 - 2026-12-12
 
 **This release replaces the payment engine and breaks the network protocol (5 -> 6).** Update client and server

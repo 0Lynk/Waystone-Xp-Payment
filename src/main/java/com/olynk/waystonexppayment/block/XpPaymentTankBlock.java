@@ -160,6 +160,13 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
                                                BlockHitResult hitResult) {
+        // WHY sneaking closes the screen off: sneaking is how a player says "do not open that", and it is also the
+        // gesture used while plumbing a tank or placing a waystone on top of it. The screen is the only thing this
+        // block opens on a bare right click, so swallowing the click here is enough - the item path in useItemOn
+        // still fills and drains through a bucket, and a block in hand still lands on the top face.
+        if (player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
         if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }

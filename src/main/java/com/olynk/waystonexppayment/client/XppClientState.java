@@ -2,7 +2,7 @@ package com.olynk.waystonexppayment.client;
 
 import com.olynk.waystonexppayment.net.XppMembersPayload;
 import com.olynk.waystonexppayment.net.XppStatePayload;
-import com.olynk.waystonexppayment.net.XppTankHintPayload;
+import com.olynk.waystonexppayment.net.XppTankSyncPayload;
 
 import net.minecraft.client.Minecraft;
 
@@ -33,9 +33,9 @@ public final class XppClientState {
         }
     }
 
-    /** Feeds one server answer about tanks this client cannot see into {@link XppTankHints}. */
-    public static void acceptHints(XppTankHintPayload payload) {
-        XppTankHints.accept(payload);
+    /** Feeds one server push about tanks this client cannot see into {@link XppTankMirror}. */
+    public static void acceptTankSync(XppTankSyncPayload payload) {
+        XppTankMirror.accept(payload);
     }
 
     public static XppStatePayload latest() {

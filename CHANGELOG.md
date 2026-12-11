@@ -2,19 +2,42 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 1.0.0 - 2026-12-12
+
+**This release replaces the payment engine and breaks the network protocol (5 -> 6).** Update client and server
+together; a 0.6.x client gets no quotes from a 1.0.0 server and will offer every destination as "click and see".
+
+### Changed
+
+- **One authoritative ledger replaces the client-side preview.** The 0.6.x line decided whether a warp entry was
+  payable from a 250 ms hint cache on the client, while the tank itself (possibly in an unloaded chunk) stayed on the
+  server. Every fix in that line was a patch on the split: shrinking the TTL, re-resolving the paying tank per frame,
+  treating a missing answer as permission, remembering slots the client had seen, dropping stale answers by revision.
+  Those patches caused each other. The server now keeps a revisioned `waystone_xp_payment_ledger` `SavedData` with one
+  row per tank position (amount, revision, access list); the tank block entity is a writer and a cache of that row and
+  reconciles against it on chunk load; the client subscribes to the tanks its screen shows and paints from the same
+  numbers the server will settle with.
+- **No chunk loading on settlement.** `remotePaymentChunkLoadsPerTeleport` is gone: the payer is resolved from the
+  loaded block entity when there is one and from the ledger row otherwise. `remoteDestinationPayments` now means "the
+  ledger may pay for a tank whose chunk is not loaded".
+- **Greyed-out entries recover on their own.** A tank moved one block down, broken and rebuilt, drained by a pipe or
+  refilled while you were away all reach the screen through the subscription instead of a timer, so an entry no longer
+  stays grey for the rest of the session.
+- **The settlement and the quote use one code path.** Deduction goes through the ledger and rolls back through it when
+  a later requirement refuses the warp, so a failed teleport can no longer leave a tank short.
+
+### Removed
+
+- `XppTankHints`, `TankPoolIndex`, `HintAccessRule`, `XppTankHintPayload`, `XppTankHintQueryPayload` and their tests.
+  The per-frame payer resolution, the "no answer means yes" fallback and the stale-slot memory they supported no longer
+  exist because nothing has to guess any more.
 
 ### Fixed
 
-- **A greyed-out entry for a far-away tank can recover**: with the list open, the client remembers which slot holds a
-  tank and asks the server about the slots it cannot read. That memory used to outrank the server's own answer, so once
-  a tank had been moved a block down (or broken and rebuilt) the entry kept quoting the stale slot, found nothing there,
-  and stayed grey for the rest of the session - reopening the list did not help. A slot the server says holds no tank,
-  or which this player may not spend from, now yields to the sibling slot that can pay.
-- **A remote tank is quoted even when its chunk is not loaded**: as long as the server's last answer says a tank is
-  really there, the entry follows that reading instead of falling back to the vanilla XP requirement, so a tank refilled
-  while you are away lights up on its own. The diagnostic line in the log now names the slot and what the server said
-  about it.
+- **The button follows the tank while the list is open**: a pipe draining the tank used to move the button up to five
+  seconds late, and a tank that got its first bucket of XP after the list opened never lit up at all.
+- **A remote tank is quoted even when its chunk is not loaded**, which is what makes a destination you have not
+  visited yet usable from a tank you left behind.
 
 ## 0.6.2 - 2026-11-01
 

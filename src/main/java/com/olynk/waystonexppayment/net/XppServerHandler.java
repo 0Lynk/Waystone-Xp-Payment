@@ -10,16 +10,10 @@ import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 import com.olynk.waystonexppayment.auth.TeamResolver;
 import com.olynk.waystonexppayment.auth.TeamResolvers;
 import com.olynk.waystonexppayment.block.entity.XpPaymentTankBlockEntity;
-import com.olynk.waystonexppayment.config.XppSettings;
-import com.olynk.waystonexppayment.data.TankPoolIndex;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
@@ -64,82 +58,19 @@ public final class XppServerHandler {
     }
 
     /**
-     * Answers "is there a pool below any of these waystones?" for the list the client is drawing.
+     * Registers or replaces one client's watch list and answers it immediately.
      *
-     * <p>Three answers per slot, and the difference matters: a pool, "looked and there is nothing here", or
-     * "chunk not resident and nothing recorded". The last one must never be reported as "nothing here" - that
-     * is exactly the far-away case this feature exists for, and hiding it would make the button grey again.
-     *
-     * <p>Nothing is loaded here: the client may ask this per menu, and a menu is not a teleport.
+     * <p>The list is trusted for one thing only, namely what to send: whether a watched tank may pay for this
+     * player is re-decided here for every slot through {@link TankPaymentAccess}, and a tank that is not theirs
+     * to draw from is answered as "not yours" instead of quoted, so a right-click on a waystone cannot be used to
+     * read the owner's stock.
      */
-    public static void handleHintQuery(XppTankHintQueryPayload payload, IPayloadContext context) {
+    public static void handleSubscribe(XppTankSubscribePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player)) {
-                return;
+            if (context.player() instanceof ServerPlayer player) {
+                TankPushService.subscribe(player, payload);
             }
-            ServerLevel level = player.server.getLevel(
-                    ResourceKey.create(Registries.DIMENSION, payload.dimension()));
-            if (level == null) {
-                return;
-            }
-            List<XppTankHintPayload.Hint> hints = new ArrayList<>(payload.tankSlots().size());
-            for (BlockPos slot : payload.tankSlots()) {
-                hints.add(hintFor(level, slot, player));
-            }
-            PacketDistributor.sendToPlayer(player, XppTankHintPayload.of(payload.dimension(), hints));
         });
-    }
-
-    /**
-     * One slot's answer, without loading anything.
-     *
-     * <p>The viewer is part of the question: a tank that exists but whose access list excludes this player must
-     * not have its pool quoted, and the client has no way to work that out on its own. The tri-state exists so
-     * "you may not use it" and "nobody can tell yet" stay distinguishable - only the first one may hide the tank.
-     */
-    private static XppTankHintPayload.Hint hintFor(ServerLevel level, BlockPos slot, ServerPlayer viewer) {
-        boolean remoteEnabled = XppSettings.current().remoteDestinationPayments();
-        if (level.isLoaded(slot)) {
-            if (level.getBlockEntity(slot) instanceof XpPaymentTankBlockEntity tank) {
-                return accessAwareHint(slot, tank, viewer);
-            }
-            if (remoteEnabled) {
-                // A resident chunk that has no tank is a fact worth keeping: it is what spares the next query
-                // (and a client restart) from having to ask again.
-                TankPoolIndex.get(level.getServer())
-                        .record(level.dimension().location(), slot, TankPoolIndex.NO_TANK, 0,
-                                System.currentTimeMillis());
-            }
-            return XppTankHintPayload.Hint.none(slot);
-        }
-        if (!remoteEnabled) {
-            // The server will not load this chunk to pay, so it genuinely cannot tell what sits there. Reported
-            // as UNKNOWN rather than "no tank": claiming absence would hide a tank that is in fact present.
-            return XppTankHintPayload.Hint.unknown(slot);
-        }
-        TankPoolIndex.Pool recorded = TankPoolIndex.get(level.getServer())
-                .get(level.dimension().location(), slot);
-        if (recorded == null) {
-            return XppTankHintPayload.Hint.unknown(slot);
-        }
-        // A recorded amount says nothing about who may use it, so the access question stays open here.
-        return new XppTankHintPayload.Hint(slot, recorded.poolXp(), recorded.xpPerBucketMilli(),
-                XppTankHintPayload.Access.UNKNOWN);
-    }
-
-    /** Quotes a resident tank's pool only to a viewer the access list admits. */
-    private static XppTankHintPayload.Hint accessAwareHint(BlockPos slot, XpPaymentTankBlockEntity tank,
-                                                           ServerPlayer viewer) {
-        TeamResolver resolver = TeamResolvers.get();
-        boolean allowed = tank.access().allows(viewer, resolver);
-        XppTankHintPayload.Access access = HintAccessRule.of(allowed, resolver.available(),
-                !tank.access().teams().isEmpty());
-        if (access == XppTankHintPayload.Access.DENIED) {
-            // The position is reported so the client can stop asking; the amount is not, because this player
-            // cannot spend it and quoting it would leak the owner's stock to anyone who right-clicks a waystone.
-            return XppTankHintPayload.Hint.denied(slot);
-        }
-        return new XppTankHintPayload.Hint(slot, tank.poolXp(), tank.xpPerBucketMilli(), access);
     }
 
     /**

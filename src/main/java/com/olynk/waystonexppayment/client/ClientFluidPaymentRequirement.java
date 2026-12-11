@@ -1,39 +1,38 @@
 package com.olynk.waystonexppayment.client;
 
 import java.util.List;
+import java.util.Optional;
 
 import javax.annotation.Nullable;
 
 import com.olynk.waystonexppayment.block.entity.XpPaymentTankBlockEntity;
+import com.olynk.waystonexppayment.client.XppClientRequirements.TankSlot;
 import com.olynk.waystonexppayment.config.XppSettings;
 import com.olynk.waystonexppayment.fluid.XpRate;
-import com.olynk.waystonexppayment.net.XppTankHintPayload;
+import com.olynk.waystonexppayment.net.XppTankSyncPayload;
 import com.olynk.waystonexppayment.payment.PoolQuote;
 
 import net.blay09.mods.waystones.api.requirement.WarpRequirement;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 
 /**
  * Client-side preview that answers "can this teleport be paid for", mirroring the server's tank-first,
  * player-second split so the button greys out exactly when the trip is unaffordable.
  *
- * <p>The payer is a *loaded* tank, a tank the server reported through a hint (its chunk is not loaded here), or
- * none:
+ * <p>The paying tank is read on every ask rather than frozen when the entry was built, so the button follows a tank
+ * that is being drained or filled while the list stays open. Two sources, in this order:
  * <ul>
- *   <li>loaded with data - mirror the arithmetic against the tank's live contents, a tank that is empty
- *       included: a pool of 0 asks the player for the whole cost, which is the vanilla rule;</li>
- *   <li>pool known from a hint - same arithmetic, on a value the server answered possibly a while ago; the button
- *       asks for a fresher one every second while the list is open, which is early enough never to move items: the
- *       server does the real split;</li>
- *   <li>a question about that slot still in flight - stay closed until it lands, because the answer decides the
- *       button and an entry that lights up for a tick only to go dark is a promise this client cannot keep;</li>
- *   <li>no data and no question outstanding - stay permissive and let the server decide, because reading "no
- *       information" as "empty" is what once left a full tank's button grey forever.</li>
+ *   <li>the block entity, when its chunk is here - the same tank the server will drain, read straight from the
+ *       world;</li>
+ *   <li>the last push from the server, for a tank whose chunk the client does not have. That copy is
+ *       revision-gated on receipt, so it cannot be older than the tank.</li>
  * </ul>
+ * With neither, no tank is paying here and the entry falls back to the plain XP rule this requirement replaced:
+ * reading "nothing known" as "can pay" would let a click through to be refused, and reading it as "cannot pay"
+ * would grey an entry the player can afford out of their own experience.
  *
  * <p>Never consumes anything: the server performs the real payment through its own requirement.
  */
@@ -42,27 +41,18 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
     private final WarpRequirement delegate;
     private final WarpRequirement residual;
     private final int costXp;
-    @Nullable
-    private final XpPaymentTankBlockEntity payer;
-    @Nullable
-    private final ResourceLocation hintDimension;
-    @Nullable
-    private final BlockPos hintPos;
+    private final List<TankSlot> candidates;
 
     /**
-     * @param payer the loaded tank that will pay, or {@code null} when the tank itself is not loaded here
-     * @param hintDimension dimension of the tank's slot, used to look up a server hint when the tank is elsewhere
-     * @param hintPos slot below the waystone, used the same way
+     * @param residual the same requirement with the XP point cost removed, so only the other costs are re-checked
+     * @param candidates slots below either end of the trip, source first, in the order the server pays
      */
     public ClientFluidPaymentRequirement(WarpRequirement delegate, WarpRequirement residual, int costXp,
-                                         @Nullable XpPaymentTankBlockEntity payer,
-                                         @Nullable ResourceLocation hintDimension, @Nullable BlockPos hintPos) {
+                                         List<TankSlot> candidates) {
         this.delegate = delegate;
         this.residual = residual;
         this.costXp = costXp;
-        this.payer = payer;
-        this.hintDimension = hintDimension;
-        this.hintPos = hintPos;
+        this.candidates = List.copyOf(candidates);
     }
 
     public WarpRequirement delegate() {
@@ -71,25 +61,17 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
 
     @Override
     public boolean canAfford(Player player) {
-        Integer poolXp = knownPoolXp();
-        boolean unresolved = poolXp == null && awaitingReading();
-        boolean tankShort = poolXp != null
-                && !PoolQuote.of(costXp, poolXp, knownRate(), player.totalExperience).affordable();
-        if ((unresolved || tankShort) && !skipsPayment(player)) {
+        TankSnapshot snapshot = snapshot(player);
+        boolean tankBlocks = snapshot.hasReading()
+                ? !PoolQuote.of(costXp, snapshot.poolXp(), snapshot.rate(), player.totalExperience).affordable()
+                // No tank paying here, so this entry is a plain XP trip again: the vanilla rule, which is the one
+                // the server applies when its own tank search comes up empty.
+                : player.totalExperience < costXp;
+        if (tankBlocks && !skipsPayment(player)) {
             return false;
         }
         // Everything except the XP cost still has to hold (cooldowns, item costs, ...).
         return residual == null || residual.canAfford(player);
-    }
-
-    /**
-     * Whether this client asked about the tank and is still waiting for the first reading.
-     *
-     * <p>Asked is not the same as known: the entry is built before the answer arrives, and treating that gap as
-     * "can pay" is what made a drained tank's entry light up for a tick and then go dark.
-     */
-    private boolean awaitingReading() {
-        return hintDimension != null && hintPos != null && XppTankHints.awaitingAnswer(hintDimension, hintPos);
     }
 
     /**
@@ -109,53 +91,83 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
      * "the tank is short" from "the player is short".
      */
     public String describeAffordability(Player player) {
-        Integer poolXp = knownPoolXp();
+        TankSnapshot snapshot = snapshot(player);
         int held = player.totalExperience;
-        if (poolXp == null) {
-            String state = awaitingReading() ? "waiting for the first reading of that tank"
-                    : "no pool reading here (server decides)";
-            return state + ", player " + held + " XP, cost " + costXp + " XP";
+        if (!snapshot.hasReading()) {
+            return "no tank paying here, the vanilla XP rule applies, player " + held + " XP, cost " + costXp
+                    + " XP";
         }
-        PoolQuote quote = PoolQuote.of(costXp, poolXp, knownRate(), held);
+        PoolQuote quote = PoolQuote.of(costXp, snapshot.poolXp(), snapshot.rate(), held);
         String shortfall = quote.affordable() ? ""
                 : ", short " + quote.missingXp() + " XP (" + quote.missingMb() + " mB)";
-        return "tank " + quote.xpFromTank() + " of " + poolXp + " XP, player " + quote.xpFromPlayer() + " of "
-                + held + " XP, cost " + costXp + " XP" + shortfall;
+        return "tank " + quote.xpFromTank() + " of " + snapshot.poolXp() + " XP, player " + quote.xpFromPlayer()
+                + " of " + held + " XP, cost " + costXp + " XP" + shortfall;
     }
 
     /**
-     * @return the pool this client can see, or {@code null} when it has no reading and the server must decide
+     * What the paying tank holds right now, from the loaded tank when this client has that chunk and from the
+     * server's last push when it does not.
+     *
+     * <p>First slot with a paying tank holding something wins, which is the order the server pays in; an empty tank
+     * in the near slot therefore never shadows a full one two blocks down, and its zero is remembered only as the
+     * reading of last resort, so the hover line can still quote it.
      */
-    @Nullable
-    private Integer knownPoolXp() {
-        if (payer != null && payer.hasSyncedData()) {
-            return payer.poolXpForClient();
+    private TankSnapshot snapshot(Player player) {
+        Level level = player.level();
+        Integer emptyPool = null;
+        XpRate emptyRate = null;
+        for (TankSlot slot : candidates) {
+            Optional<XpRate> rate = Optional.empty();
+            Integer pool = loadedPool(level, slot);
+            if (pool == null) {
+                Optional<XppTankSyncPayload.Entry> pushed = XppTankMirror.paying(slot.dimension(), slot.pos());
+                if (pushed.isEmpty()) {
+                    continue;
+                }
+                pool = pushed.get().poolXp();
+                rate = rateOf(pushed.get());
+            } else {
+                rate = loadedRate(level, slot);
+            }
+            if (pool > 0) {
+                return TankSnapshot.reading(pool, rate.orElse(null));
+            }
+            if (emptyPool == null) {
+                emptyPool = pool;
+                emptyRate = rate.orElse(null);
+            }
         }
-        XppTankHintPayload.Hint hint = hint();
-        return hint != null && hint.hasTank() ? hint.poolXp() : null;
-    }
-
-    /**
-     * The rate only decides how many mB a payment moves, never whether it is affordable, so an unknown rate is
-     * harmless here - but a hint carries the server's real one and using it keeps the preview exact.
-     */
-    private XpRate knownRate() {
-        XppTankHintPayload.Hint hint = hint();
-        return hint != null && hint.hasTank() && hint.xpPerBucketMilli() > 0
-                ? new XpRate(hint.xpPerBucketMilli())
-                : XpRate.ofBucket(1000);
+        return emptyPool == null ? TankSnapshot.unknown() : TankSnapshot.reading(emptyPool, emptyRate);
     }
 
     @Nullable
-    private XppTankHintPayload.Hint hint() {
-        if (hintDimension == null || hintPos == null) {
+    private static Integer loadedPool(Level level, TankSlot slot) {
+        XpPaymentTankBlockEntity tank = loadedTank(level, slot);
+        return tank == null ? null : tank.poolXp();
+    }
+
+    private static Optional<XpRate> loadedRate(Level level, TankSlot slot) {
+        XpPaymentTankBlockEntity tank = loadedTank(level, slot);
+        return tank == null ? Optional.empty() : Optional.ofNullable(tank.rate());
+    }
+
+    private static Optional<XpRate> rateOf(XppTankSyncPayload.Entry entry) {
+        return entry.xpPerBucketMilli() > 0 ? Optional.of(new XpRate(entry.xpPerBucketMilli()))
+                : Optional.empty();
+    }
+
+    /**
+     * The tank in that slot, or {@code null} when its chunk is not here or a different block stands there.
+     *
+     * <p>Looked up by position every time: a block entity remembered from an earlier frame would answer with the
+     * contents it had before its chunk unloaded, which is how a moved tank once locked an entry grey.
+     */
+    @Nullable
+    private static XpPaymentTankBlockEntity loadedTank(Level level, TankSlot slot) {
+        if (!level.isLoaded(slot.pos())) {
             return null;
         }
-        // The reading is what greys this button, so an old one must keep doing that until a newer one arrives: a tank
-        // that paid for the trip here is empty in the server's index the moment it is drained, and dropping the old
-        // answer would read as "no information", which this class treats as "can pay".
-        XppTankHints.refreshIfStale(hintDimension, hintPos);
-        return XppTankHints.hint(hintDimension, hintPos);
+        return level.getBlockEntity(slot.pos()) instanceof XpPaymentTankBlockEntity tank ? tank : null;
     }
 
     @Override
@@ -173,18 +185,22 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
         if (delegate != null) {
             delegate.appendHoverText(player, tooltip);
         }
-        if (costXp > 0) {
-            tooltip.add(Component.translatable("gui.waystone_xp_payment.fluid_cost", costXp)
-                    .withStyle(ChatFormatting.AQUA));
-            Integer poolXp = knownPoolXp();
-            if (poolXp != null) {
-                PoolQuote quote = PoolQuote.of(costXp, poolXp, knownRate(), player.totalExperience);
-                // One sentence whatever the numbers are: a line that changes shape between "top up the tank" and
-                // "the fare is beyond a full tank" reads like two different features.
-                tooltip.add(Component.translatable("gui.waystone_xp_payment.tank_cover", quote.xpFromTank(), costXp)
-                        .withStyle(quote.affordable() ? ChatFormatting.GRAY : ChatFormatting.RED));
-            }
+        if (costXp <= 0) {
+            return;
         }
+        TankSnapshot snapshot = snapshot(player);
+        if (!snapshot.hasReading()) {
+            // No tank in reach: the delegate already printed the vanilla cost, and claiming a tank would pay for a
+            // trip the server charges to the player's own XP.
+            return;
+        }
+        tooltip.add(Component.translatable("gui.waystone_xp_payment.fluid_cost", costXp)
+                .withStyle(ChatFormatting.AQUA));
+        PoolQuote quote = PoolQuote.of(costXp, snapshot.poolXp(), snapshot.rate(), player.totalExperience);
+        // One sentence whatever the numbers are: a line that changes shape between "top up the tank" and "the fare
+        // is beyond a full tank" reads like two different features.
+        tooltip.add(Component.translatable("gui.waystone_xp_payment.tank_cover", quote.xpFromTank(), costXp)
+                .withStyle(quote.affordable() ? ChatFormatting.GRAY : ChatFormatting.RED));
     }
 
     @Override

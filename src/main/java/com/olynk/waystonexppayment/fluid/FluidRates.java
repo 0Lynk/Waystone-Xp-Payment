@@ -77,6 +77,24 @@ public final class FluidRates {
         return table.rateFor(idOf(stack));
     }
 
+    /**
+     * The rate declared for a fluid that is only known by its saved id.
+     *
+     * <p>Needed because a tank's contents are recorded as an id in {@code TankLedger}, and the revision-gated
+     * client sync has to price a row without building a {@link FluidStack} from it.
+     */
+    public static Optional<XpRate> rateForId(String fluidId) {
+        return fluidId == null || fluidId.isEmpty() ? Optional.empty() : table.rateFor(fluidId);
+    }
+
+    /** XP value of {@code mb} of a fluid named by id; the ledger-side twin of {@link #xpValue(FluidStack)}. */
+    public static int xpValue(String fluidId, int mb) {
+        if (fluidId == null || fluidId.isEmpty() || mb <= 0) {
+            return 0;
+        }
+        return table.xpValue(fluidId, mb);
+    }
+
     public static boolean accepts(FluidStack stack) {
         return rateFor(stack).isPresent();
     }

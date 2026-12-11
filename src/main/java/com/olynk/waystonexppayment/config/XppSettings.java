@@ -8,10 +8,9 @@ package com.olynk.waystonexppayment.config;
  * can never disagree with the pack the server actually runs.
  */
 public record XppSettings(int capacityMb, boolean allowBucketInteraction,
-                          boolean skipPaymentInCreative, boolean remoteDestinationPayments,
-                          int remotePaymentChunkLoads) {
+                          boolean skipPaymentInCreative, boolean remoteDestinationPayments) {
 
-    public static final XppSettings DEFAULTS = new XppSettings(4000, true, true, true, 1);
+    public static final XppSettings DEFAULTS = new XppSettings(4000, true, true, true);
 
     private static volatile XppSettings current = DEFAULTS;
 
@@ -26,8 +25,7 @@ public record XppSettings(int capacityMb, boolean allowBucketInteraction,
                     XppConfig.TANK_CAPACITY_MB.get(),
                     XppConfig.ALLOW_BUCKET_INTERACTION.get(),
                     XppConfig.SKIP_PAYMENT_IN_CREATIVE.get(),
-                    XppConfig.REMOTE_DESTINATION_PAYMENTS.get(),
-                    XppConfig.REMOTE_PAYMENT_CHUNK_LOADS.get());
+                    XppConfig.REMOTE_DESTINATION_PAYMENTS.get());
         } catch (IllegalStateException e) {
             current = DEFAULTS;
         }

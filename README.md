@@ -126,10 +126,8 @@ teleport as usual.
 [tank]
   capacityMb = 16000               # 16 buckets, the ceiling; existing files keep what they already say
   allowBucketInteraction = true
-  # let the pool under the *destination* pay while its chunk is unloaded
+  # let the ledger pay for the *destination* tank while its chunk is unloaded
   remoteDestinationPayments = true
-  # chunk loads one teleport may spend looking for that destination pool (0-4)
-  remotePaymentChunkLoadsPerTeleport = 1
 ```
 
 > **Note**
@@ -196,8 +194,13 @@ how much the tank covers and how much the trip needs. The server re-checks every
 reading can only cost you a refused teleport, never a wrong charge.
 
 If the tank under the source is empty or missing, the mod looks for a tank under the destination — that is what the
-`remoteDestinationPayments` and `remotePaymentChunkLoadsPerTeleport` settings are for, since the destination chunk is
-usually not loaded when you are standing at the source.
+`remoteDestinationPayments` setting is for, since the destination chunk is usually not loaded when you are standing at
+the source. Nothing is loaded to answer that: the server keeps a ledger with one row per tank position, so the
+destination tank can be quoted and charged from its last recorded contents.
+
+The quote you see and the amount that is charged come from the same server-side numbers, delivered over a subscription
+while the screen is open. A tank drained by a pipe greys its entry out within a second, and a tank refilled behind your
+back lights it up again without reopening the screen.
 
 <!-- THE TANK SCREEN -->
 ## The Tank Screen

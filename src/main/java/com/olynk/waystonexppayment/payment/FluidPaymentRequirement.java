@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 import com.olynk.waystonexppayment.block.entity.XpPaymentTankBlockEntity;
+import com.olynk.waystonexppayment.data.TankLedger;
 import com.olynk.waystonexppayment.fluid.FluidRates;
 import com.olynk.waystonexppayment.fluid.XpRate;
 
@@ -21,8 +22,10 @@ import net.neoforged.neoforge.fluids.FluidStack;
 /**
  * Waystones requirement that pays the configured XP cost out of a tank instead of (or before) the player.
  *
- * <p>The tank is resolved lazily from its level/position on every call: a teleport may be validated on one
- * tick and consumed on another, so holding a BlockEntity reference would risk touching stale state.
+ * <p>The tank is resolved on every call from its level/position: a teleport may be validated on one tick and
+ * consumed on another, so holding a BlockEntity reference would risk touching stale state. When the tank's chunk
+ * is not loaded, its contents come from {@link TankLedger} instead - the same source the handler used to decide
+ * that this tank pays, so the bill and the promise are read from one place.
  *
  * <p>{@link #canAfford(Player)} records the split it approved, and {@link #consume(Player)} settles that plan
  * rather than re-deriving one. Waystones offers no way to abort a teleport once {@code consume} starts - throwing
@@ -40,7 +43,9 @@ public final class FluidPaymentRequirement implements WarpRequirement {
 
     @Nullable
     private PaymentSplit agreed;
+    /** What the loaded tank actually gave back, so the rollback path can pour the same fluid in again. */
     private FluidStack paidFluid = FluidStack.EMPTY;
+    private int paidFluidMb;
     private int paidPlayerXp;
     private boolean consumed;
 
@@ -60,15 +65,34 @@ public final class FluidPaymentRequirement implements WarpRequirement {
     }
 
     @Nullable
-    private XpPaymentTankBlockEntity tank() {
+    private XpPaymentTankBlockEntity loadedTank() {
+        if (!level.isLoaded(tankPos)) {
+            return null;
+        }
         BlockEntity blockEntity = level.getBlockEntity(tankPos);
         return blockEntity instanceof XpPaymentTankBlockEntity tank ? tank : null;
     }
 
+    @Nullable
+    private TankLedger.Row ledgerRow() {
+        if (level.isLoaded(tankPos)) {
+            return null;
+        }
+        return TankLedger.get(level.getServer()).get(level.dimension().location(), tankPos);
+    }
+
     private PaymentSplit split(Player player) {
-        XpPaymentTankBlockEntity tank = tank();
-        int poolXp = tank == null ? 0 : tank.poolXp();
-        XpRate rate = tank == null ? null : tank.rate();
+        XpPaymentTankBlockEntity tank = loadedTank();
+        int poolXp;
+        XpRate rate;
+        if (tank != null) {
+            poolXp = tank.poolXp();
+            rate = tank.rate();
+        } else {
+            TankLedger.Row row = ledgerRow();
+            poolXp = row == null ? 0 : FluidRates.xpValue(row.fluidId(), row.amountMb());
+            rate = row == null ? null : FluidRates.rateForId(row.fluidId()).orElse(null);
+        }
         // No rate means no charge: a tank of an unregistered fluid is worth nothing, never a default rate. The
         // placeholder rate is inert - with poolXp = 0 no mB is ever converted with it.
         return PaymentSplit.compute(costXp, poolXp, rate == null ? XpRate.ofBucket(1000) : rate,
@@ -92,11 +116,19 @@ public final class FluidPaymentRequirement implements WarpRequirement {
         PaymentSplit plan = agreed != null ? agreed : split(player);
         agreed = null;
 
-        XpPaymentTankBlockEntity tank = tank();
-        if (tank != null && plan.fluidUsedMb() > 0) {
-            paidFluid = tank.drainInternal(plan.fluidUsedMb());
+        int drained = 0;
+        XpPaymentTankBlockEntity tank = loadedTank();
+        if (plan.fluidUsedMb() > 0) {
+            if (tank != null) {
+                paidFluid = tank.drainInternal(plan.fluidUsedMb());
+                drained = paidFluid.getAmount();
+            } else {
+                drained = TankLedger.get(level.getServer())
+                        .drain(level.dimension().location(), tankPos, plan.fluidUsedMb());
+            }
+            paidFluidMb = drained;
         }
-        PaymentSettlement settlement = PaymentSettlement.settle(plan, paidFluid.getAmount(), player.totalExperience);
+        PaymentSettlement settlement = PaymentSettlement.settle(plan, drained, player.totalExperience);
         if (settlement.xpFromPlayer() > 0) {
             player.giveExperiencePoints(-settlement.xpFromPlayer());
             paidPlayerXp = settlement.xpFromPlayer();
@@ -108,14 +140,14 @@ public final class FluidPaymentRequirement implements WarpRequirement {
             // ride: the player is already at the destination by now.
             WaystoneXpPaymentMod.LOGGER.error("Teleport from the tank at {} was paid short: tank gave {} of {} mB, "
                             + "player {} paid {} XP, {} XP went unpaid", tankPos.toShortString(),
-                    paidFluid.getAmount(), plan.fluidUsedMb(), player.getGameProfile().getName(),
+                    drained, plan.fluidUsedMb(), player.getGameProfile().getName(),
                     settlement.xpFromPlayer(), settlement.xpStillOwed());
         } else if (settlement.xpFromTank() < plan.xpFromFluid()) {
             // Bill still settled, but not the way the plan promised: the tank emptied between the affordability
             // check and here, and the player's own XP covered the gap. Worth a line - it is the same window, one
             // size smaller than the case above.
             WaystoneXpPaymentMod.LOGGER.warn("Tank at {} gave {} of {} mB after agreeing to pay {} XP; player {} "
-                            + "covered {} XP instead", tankPos.toShortString(), paidFluid.getAmount(),
+                            + "covered {} XP instead", tankPos.toShortString(), drained,
                     plan.fluidUsedMb(), plan.xpFromFluid(), player.getGameProfile().getName(),
                     settlement.xpFromPlayer());
         }
@@ -134,12 +166,15 @@ public final class FluidPaymentRequirement implements WarpRequirement {
             return;
         }
 
-        if (!paidFluid.isEmpty()) {
-            XpPaymentTankBlockEntity tank = tank();
-            if (tank != null) {
+        if (paidFluidMb > 0) {
+            XpPaymentTankBlockEntity tank = loadedTank();
+            if (tank != null && !paidFluid.isEmpty()) {
                 tank.fillInternal(paidFluid.copy());
+            } else {
+                TankLedger.get(level.getServer()).credit(level.dimension().location(), tankPos, paidFluidMb);
             }
             paidFluid = FluidStack.EMPTY;
+            paidFluidMb = 0;
         }
         if (paidPlayerXp > 0) {
             player.giveExperiencePoints(paidPlayerXp);

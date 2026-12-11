@@ -6,9 +6,8 @@ import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 import com.olynk.waystonexppayment.auth.AccessList;
 import com.olynk.waystonexppayment.auth.TeamResolver;
 import com.olynk.waystonexppayment.auth.TeamResolvers;
-import com.olynk.waystonexppayment.client.XppClientTankRegistry;
 import com.olynk.waystonexppayment.config.XppSettings;
-import com.olynk.waystonexppayment.data.TankPoolIndex;
+import com.olynk.waystonexppayment.data.TankLedger;
 import com.olynk.waystonexppayment.fluid.FluidIds;
 import com.olynk.waystonexppayment.fluid.FluidRates;
 import com.olynk.waystonexppayment.fluid.XpRate;
@@ -20,16 +19,20 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
@@ -43,9 +46,6 @@ import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
  */
 public class XpPaymentTankBlockEntity extends BlockEntity {
 
-    /** Network-only key holding the server-computed XP value of the pool (never written to world data). */
-    private static final String SYNC_POOL_XP = "XppPoolXp";
-
     /** Owner of the tank: the player who placed it. Null until the tank has been claimed. */
     private static final String OWNER_ID = "XppOwner";
     /** Cached owner name, display only - {@link #ownerId} is what authorisation matches on. */
@@ -56,9 +56,11 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
     @Nullable
     private UUID ownerId;
     private String ownerName = "";
-    private int syncedPoolXp = -1;
-    private int cachedPoolXp;
-    private boolean hasSyncedData;
+    /**
+     * True while saved data is being read into the tank, so the intermediate states of that read are not published
+     * as if they were real contents.
+     */
+    private boolean loading;
     /** Last refusal written to the log, plus how many identical ones were dropped since (see logRefusalOnce). */
     private String lastRefusal = "";
     private int suppressedRefusals;
@@ -95,25 +97,24 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
 
             @Override
             protected void onContentsChanged() {
-                // Cached here so the client preview (icon render + live button refresh) only ever reads a field.
-                cachedPoolXp = FluidRates.xpValue(getFluid());
                 setChanged();
-                recordPoolInIndex();
             }
         };
     }
 
     /**
-     * Publishes this slot's current pool to {@link TankPoolIndex}.
+     * Writes this slot's contents into {@link TankLedger}, which is what lets the tank pay while its chunk is not
+     * loaded.
      *
-     * <p>That index is what lets a destination whose chunk is not resident be quoted and paid; a tank that
-     * changes without a write here would keep being quoted at its previous value until its chunk is loaded
-     * again. Cheap on purpose - one map write per contents change, not per tick.
+     * <p>Called on every contents change rather than per tick: a pipe that pushes 10 mB at a time fires this ten
+     * times a second, and each call is one map write and one comparison. A periodic walk over every loaded tank
+     * instead would cost the same on an idle server and lag behind on a busy one.
      */
-    private void recordPoolInIndex() {
+    private void publishToLedger() {
         if (level instanceof ServerLevel serverLevel) {
-            TankPoolIndex.get(serverLevel.getServer()).record(serverLevel.dimension().location(), worldPosition,
-                    cachedPoolXp, xpPerBucketMilli(), System.currentTimeMillis());
+            FluidStack fluid = tank.getFluid();
+            TankLedger.get(serverLevel.getServer()).publish(serverLevel.dimension().location(), worldPosition,
+                    FluidRates.idOf(fluid), fluid.getAmount(), access.save());
         }
     }
 
@@ -144,14 +145,6 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
 
     public FluidTank getTank() {
         return tank;
-    }
-
-    @Override
-    public void setLevel(Level level) {
-        super.setLevel(level);
-        // Every tank the client ever loads is remembered by position: Waystones asks the client about
-        // affordability even for waystones whose chunk is not currently loaded (see XppClientTankRegistry).
-        XppClientTankRegistry.remember(level, worldPosition);
     }
 
     public AccessList access() {
@@ -240,50 +233,6 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         return FluidRates.xpValue(tank.getFluid());
     }
 
-    /**
-     * XP the tank can pay with, as this side sees it.
-     *
-     * <p>The server's number wins whenever it has arrived: its rate table is the only one that knows fluids
-     * declared by a datapack recipe, and it computed that number from the same contents this tag carries, so it
-     * is not older than the local view. The local computation is what a single-player client has before the
-     * first sync tag lands.
-     */
-    public int poolXpForClient() {
-        return pickPool(syncedPoolXp, cachedPoolXp);
-    }
-
-    /**
-     * Chooses between the server's number and this side's own computation.
-     *
-     * <p>{@code syncedPoolXp < 0} means "no sync tag has arrived"; it is not a pool of zero, which is why the
-     * choice cannot be {@code cached > 0 ? cached : synced} - that direction shows a stale server number for a
-     * tank this side has just watched run dry.
-     */
-    static int pickPool(int syncedPoolXp, int cachedPoolXp) {
-        return syncedPoolXp >= 0 ? syncedPoolXp : Math.max(0, cachedPoolXp);
-    }
-
-    /**
-     * Whether any tank data has reached this side.
-     *
-     * <p>False means "no information yet", which the preview must not read as "empty": treating missing data as
-     * zero is exactly what once left a full tank's button grey forever.
-     */
-    public boolean hasSyncedData() {
-        return hasSyncedData;
-    }
-
-    /**
-     * Whether a load tag carries the server's pool number.
-     *
-     * <p>Kept as a named predicate because "the key is absent" is a state, not a zero: the whole reason the
-     * preview has three answers instead of two. Testing it through {@link #loadAdditional} would need a live
-     * level, and this one condition is what everything else keys off.
-     */
-    static boolean carriesSyncedPool(CompoundTag tag) {
-        return tag.contains(SYNC_POOL_XP);
-    }
-
     /** The rate of the fluid currently in the tank; {@link XpRate#mbPerXp()} is its legacy projection. */
     public XpRate rate() {
         return FluidRates.rateFor(tank.getFluid()).orElse(null);
@@ -328,9 +277,16 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        tank.readFromNBT(registries, tag);
-        canonicaliseLoadedFluid();
-        clampLoadedPoolToCapacity();
+        // A read that fails halfway leaves a tank holding neither its old nor its new contents, and publishing
+        // that state would overwrite the ledger row that still knows the truth.
+        loading = true;
+        try {
+            tank.readFromNBT(registries, tag);
+            canonicaliseLoadedFluid();
+            clampLoadedPoolToCapacity();
+        } finally {
+            loading = false;
+        }
         if (tag.contains("access")) {
             access = AccessList.load(tag.getCompound("access"));
         }
@@ -339,20 +295,73 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         int[] owner = tag.getIntArray(OWNER_ID);
         ownerId = owner.length == 4 ? UUIDUtil.uuidFromIntArray(owner) : null;
         ownerName = tag.getString(OWNER_NAME);
-        // Present only in the network sync tag (getUpdateTag), never in saved world data. Its absence is the
-        // signal the preview reads as "no information yet", so this has to follow the tag, not the load path.
-        boolean carriesPool = carriesSyncedPool(tag);
-        syncedPoolXp = carriesPool ? Math.max(0, tag.getInt(SYNC_POOL_XP)) : -1;
-        cachedPoolXp = FluidRates.xpValue(tank.getFluid());
-        hasSyncedData = carriesPool;
-        // A loaded chunk is the only chance to refresh the index for a slot nobody touched since the world was
-        // saved; without this the index would only learn about tanks that keep changing.
-        recordPoolInIndex();
+        reconcileWithLedger();
+    }
+
+    /**
+     * Makes the contents just read from the world file agree with the ledger, and records this tank if it has no
+     * row yet.
+     *
+     * <p>The ledger row is never older than the saved contents: a change made while the chunk is loaded publishes
+     * into the row and marks the block entity dirty in the same call, and a change made while the chunk is not
+     * loaded can only reach the ledger. So a row that holds less than the saved contents is the newer half of the
+     * pair - a payment went through the ledger while this chunk was away - and the saved contents are what the
+     * world file still believes. Adopting the row is what makes that payment stick instead of being refunded by
+     * the tank's own stale copy.
+     *
+     * <p>A row that holds more than the saved contents cannot be produced by that history, so it is a leftover
+     * from an interrupted save and the loaded tank simply takes its place.
+     */
+    private void reconcileWithLedger() {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        TankLedger ledger = TankLedger.get(serverLevel.getServer());
+        ResourceLocation dimension = serverLevel.dimension().location();
+        TankLedger.Row row = ledger.get(dimension, worldPosition);
+        if (row == null) {
+            publishToLedger();
+            return;
+        }
+        if (row.amountMb() < tank.getFluidAmount()) {
+            adoptLedgerContents(row);
+        } else {
+            publishToLedger();
+        }
+    }
+
+    /** Puts the ledger's amount into the tank, resolving the fluid by id when it is not the one already stored. */
+    private void adoptLedgerContents(TankLedger.Row row) {
+        FluidStack stored = tank.getFluid();
+        if (row.fluidId().equals(FluidRates.idOf(stored))) {
+            stored = stored.copy();
+            stored.setAmount(row.amountMb());
+        } else {
+            ResourceLocation id = ResourceLocation.tryParse(row.fluidId());
+            Fluid fluid = id == null ? null : BuiltInRegistries.FLUID.get(id);
+            if (fluid == null || fluid == Fluids.EMPTY) {
+                // The fluid the ledger names is gone from this instance; its row cannot be honoured, so the
+                // loaded tank becomes the truth rather than the tank acquiring a fluid the game does not have.
+                WaystoneXpPaymentMod.LOGGER.warn("Tank at {} has {} mB recorded by {}, which is not a fluid in this "
+                        + "instance; ignoring that record", worldPosition.toShortString(), row.amountMb(),
+                        row.fluidId());
+                publishToLedger();
+                return;
+            }
+            stored = new FluidStack(fluid, row.amountMb());
+        }
+        int saved = tank.getFluidAmount();
+        tank.setFluid(stored);
+        WaystoneXpPaymentMod.LOGGER.info("Tank at {} recovered {} mB from the ledger after holding {} mB in the saved "
+                + "world data", worldPosition.toShortString(), row.amountMb(), saved);
     }
 
     @Override
     public void setChanged() {
         super.setChanged();
+        if (!loading) {
+            publishToLedger();
+        }
         broadcastToClients();
     }
 
@@ -395,9 +404,7 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        CompoundTag tag = saveWithoutMetadata(registries);
-        tag.putInt(SYNC_POOL_XP, poolXp());
-        return tag;
+        return saveWithoutMetadata(registries);
     }
 
     @Nullable

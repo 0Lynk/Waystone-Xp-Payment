@@ -9,8 +9,8 @@ import com.olynk.waystonexppayment.net.XppAccessPayload;
 import com.olynk.waystonexppayment.net.XppMembersPayload;
 import com.olynk.waystonexppayment.net.XppServerHandler;
 import com.olynk.waystonexppayment.net.XppStatePayload;
-import com.olynk.waystonexppayment.net.XppTankHintPayload;
-import com.olynk.waystonexppayment.net.XppTankHintQueryPayload;
+import com.olynk.waystonexppayment.net.XppTankSubscribePayload;
+import com.olynk.waystonexppayment.net.XppTankSyncPayload;
 import com.olynk.waystonexppayment.registry.XppRegistry;
 
 import net.minecraft.world.item.CreativeModeTabs;
@@ -48,11 +48,11 @@ public final class XppModEvents {
      * Wire protocol version, bumped whenever the payload set or any payload layout changes.
      *
      * <p>WHY a named constant: this is the one value every client and server must agree on, and it used to be a
-     * bare literal that no test or reader could find by name. Bumped 3 -&gt; 4 for the hint access tri-state and
-     * the dedicated {@code SET_MODE} field; a mismatch is refused during the handshake, which is far easier to
+     * bare literal that no test or reader could find by name. Bumped 5 -&gt; 6 when the ask-on-demand hint pair
+     * became a subscribe-and-push pair; a mismatch is refused during the handshake, which is far easier to
      * diagnose than a byte stream that decodes into nonsense.
      */
-    public static final String PROTOCOL_VERSION = "5";
+    public static final String PROTOCOL_VERSION = "6";
 
     @SubscribeEvent
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
@@ -62,11 +62,11 @@ public final class XppModEvents {
                 (payload, context) -> context.enqueueWork(() -> XppClientState.accept(payload)));
         registrar.playToClient(XppMembersPayload.TYPE, XppMembersPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> XppClientState.acceptMembers(payload)));
-        registrar.playToClient(XppTankHintPayload.TYPE, XppTankHintPayload.STREAM_CODEC,
-                (payload, context) -> context.enqueueWork(() -> XppClientState.acceptHints(payload)));
+        registrar.playToClient(XppTankSyncPayload.TYPE, XppTankSyncPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> XppClientState.acceptTankSync(payload)));
         registrar.playToServer(XppAccessPayload.TYPE, XppAccessPayload.STREAM_CODEC, XppServerHandler::handle);
-        registrar.playToServer(XppTankHintQueryPayload.TYPE, XppTankHintQueryPayload.STREAM_CODEC,
-                XppServerHandler::handleHintQuery);
+        registrar.playToServer(XppTankSubscribePayload.TYPE, XppTankSubscribePayload.STREAM_CODEC,
+                XppServerHandler::handleSubscribe);
     }
 
     @SubscribeEvent

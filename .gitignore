@@ -20,3 +20,6 @@ run-*/
 Thumbs.db
 .DS_Store
 desktop.ini
+
+# runtime and build logs, never shipped
+/logs/

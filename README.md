@@ -113,9 +113,14 @@ Optional: [FTB Teams](https://www.curseforge.com/minecraft/mc-mods/ftb-teams-for
 
 To use it, place an **XP Payment Tank** and put the teleport source **directly on top of it** — a waystone, warp plate,
 warp portal or sharestone all work. Fill the tank with an accepted payment fluid (any pipe, or a bucket in hand), then
-teleport as usual.
+teleport as usual. Right-clicking the tank opens its screen; **sneaking** and right-clicking does nothing, so you can
+pipe it or build on top of it without the screen appearing.
 
 ### For Server Owners
+
+Tank contents are stored once, in `world/data/waystone_xp_payment_ledger.dat` (plus a `_mirror.dat` copy written at the
+same time). That file is what a payment charges, so back it up together with the world: it is the only place a tank's
+fluid lives — a copied region file alone does not carry it.
 
 `config/waystone_xp_payment-common.toml`:
 

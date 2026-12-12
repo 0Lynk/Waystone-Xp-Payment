@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here.
 
+## 1.0.3 - 2026-12-12
+
+**The tank saves its contents again (as a mirror), and a whitelist that names an unresolvable team no longer admits
+everyone.**
+
+### Fixed
+
+- `/data get block <tank>` shows the tank's fluid again. 1.0.1 dropped `Fluid` from the block entity's saved tag,
+  which made the tank unreadable in game and broke the documented verification method for fills, capacity trimming
+  and save round trips. The tag is a **mirror**, not an authority: a ledger row still wins on load, so it cannot
+  resurrect fluid a payment already spent. `/data merge block <tank> {Fluid:…}` still does not fill a tank — the row
+  wins on the next load.
+- A tank whose access list is a whitelist naming a team is no longer payable by everyone when the team mod cannot
+  answer. 1.0.0 added a "team system unavailable, so allow" escape; a whitelist that cannot be resolved admits
+  nobody (`AccessList.allows` ends on `whitelist == listed`).
+
+### Notes
+
+- The client still falls back to the vanilla player-experience rule while it has no answer from the server. The
+  owner confirmed this is the intended behaviour on 2026-12-12: a one-frame wrong light is acceptable, a permanently
+  grey entry is not.
+
 ## 1.0.2 - 2026-12-12
 
 **A loaded tank now answers for itself, and every tank payment leaves an audit line. The built-in rate table is

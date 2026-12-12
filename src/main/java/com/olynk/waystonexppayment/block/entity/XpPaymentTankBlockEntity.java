@@ -278,10 +278,14 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
-        // WHY the fluid is deliberately not written here: the ledger is the durable copy of it. Writing both
-        // means two files that can disagree after an interrupted save, and the pair has no way to say which one
-        // is newer - the tank would come back full after a payment that already charged the player. One writer
-        // means no such question. A tank's tag still holds its access list and owner, which nothing else knows.
+        // WHY the fluid is mirrored here although the ledger owns it: `/data get block` is the only way an operator
+        // can read a tank's contents from inside the game, and the test procedures verify fills, capacity trimming
+        // and save round trips with it. A tag without the fluid makes the tank unreadable in play.
+        //
+        // It stays a mirror and never an authority: a ledger row wins on load (see reconcileWithLedger), so a second
+        // copy cannot resurrect contents a payment already spent - the reason the two-writer rule existed is the
+        // load-time decision, and that decision is unchanged.
+        tank.writeToNBT(registries, tag);
         tag.put("access", access.save());
         if (ownerId != null) {
             tag.putIntArray(OWNER_ID, UUIDUtil.uuidToIntArray(ownerId));
@@ -453,12 +457,9 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        CompoundTag tag = saveWithoutMetadata(registries);
-        // WHY the fluid goes back in here, and only here: the saved tag deliberately leaves it out because the
-        // ledger owns it, but the client needs the contents to draw the tank and to price a warp entry. This tag
-        // travels on the wire and is never a durable copy, so it cannot disagree with the ledger.
-        tank.writeToNBT(registries, tag);
-        return tag;
+        // The saved tag carries the fluid since 1.0.3, so the update tag needs no extra write; the client draws the
+        // tank and prices a warp entry from these contents.
+        return saveWithoutMetadata(registries);
     }
 
     @Nullable

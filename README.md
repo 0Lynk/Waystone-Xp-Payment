@@ -21,6 +21,8 @@
     <a href="CHANGELOG.md">Changelog</a>
     ·
     <a href="docs/verification.md">What is verified</a>
+    ·
+    <a href="README.zh-CN.md">简体中文</a>
   </p>
 </p>
 
@@ -87,7 +89,7 @@ waystone, and the teleport is paid out of the tank.
 
 | Minecraft | Waystone XP Payment | Support Status |
 |-----------|---------------------|----------------|
-| 1.21.1    | 0.6.x               | ✅             |
+| 1.21.1    | 1.0.x               | ✅             |
 | 1.20.x    | —                   | ❌             |
 | other     | —                   | ❌             |
 
@@ -283,8 +285,8 @@ The project uses a fixed AI-assisted development workflow with explicit quality 
 **Roles.** The repository owner makes every design and acceptance decision. The AI coding agent (DeepSeek Harness)
 writes code, documentation and commit messages. Nothing merges without the owner reviewing it first.
 
-**Code quality constraints.** A change has to pass four gates before it can merge: compilation, unit tests (30 suites,
-182 tests today, including the two guards above), an RCON smoke test on a development server, and playtesting in a real
+**Code quality constraints.** A change has to pass four gates before it can merge: compilation, unit tests (26 suites,
+164 tests today, including the two guards above), an RCON smoke test on a development server, and playtesting in a real
 modpack. Failing any gate rejects the merge; "merge now, fix later" is not an option here.
 
 **Project management discipline.** Commits are atomic and use conventional prefixes, and documentation is updated in

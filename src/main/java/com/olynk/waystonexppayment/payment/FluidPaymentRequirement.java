@@ -137,6 +137,14 @@ public final class FluidPaymentRequirement implements WarpRequirement {
         }
         consumed = true;
 
+        // WHY every tank payment gets an INFO line: the contents live in two places (a block entity that may not be
+        // loaded, and the ledger that outlives it), so a report of "the fluid was not taken" can only be answered by
+        // saying which copy answered and how much actually moved. One line per teleport is cheap next to that.
+        WaystoneXpPaymentMod.LOGGER.info("Tank payment at {}: cost {} XP, plan {} mB for {} XP, drained {} mB, "
+                        + "charged {} XP, player paid {} XP, source: {}", tankPos.toShortString(), plan.costXp(),
+                plan.fluidUsedMb(), plan.xpFromFluid(), drained, settlement.xpFromTank(), settlement.xpFromPlayer(),
+                tank == null ? "ledger, the tank was not loaded" : "the loaded tank itself");
+
         if (!settlement.isComplete()) {
             // Nothing else can stop the teleport at this point, so the alternative to a loud log is a silent free
             // ride: the player is already at the destination by now.

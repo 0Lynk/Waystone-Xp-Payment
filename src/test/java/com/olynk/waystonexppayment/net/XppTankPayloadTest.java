@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -25,7 +26,10 @@ class XppTankPayloadTest {
     private static final ResourceLocation SYNC_ID = ResourceLocation.fromNamespaceAndPath("minecraft", "tank_sync");
 
     private static RegistryFriendlyByteBuf buffer() {
-        return RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY).apply(Unpooled.buffer());
+        // WHY the three-argument constructor: both the two-argument constructor and the decorator factory are
+        // deprecated in NeoForge 21.1, and the published replacement asks for a ConnectionType. NEOFORGE is the one a
+        // client and a server of this mod always share, and these codecs never touch a vanilla component codec.
+        return new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY, ConnectionType.NEOFORGE);
     }
 
     private static String roundTrip(String dimension, List<BlockPos> slots) {

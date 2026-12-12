@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## 1.0.6 - 2026-12-12
+
+### Fixed
+- 权限口径回正：`AccessList.allows()` 没有所有者例外，而 `canEdit()` 有。白名单模式下「空列表 + 放置者」求值为拒绝，于是罐子能编辑、却不能用罐里的经验给放置者自己的传送付钱，界面表现就是按钮一直灰。现在放置与首次认领时会把所有者加进白名单；黑名单模式不加，那里的同一条反而是唯一的拒绝来源。
+- `XppSettings` 的静默回落改为 WARN：配置未注册时仍使用内置默认值，但日志会写出生效值，配置键改名不再无声无息。
+- `client/XpPaymentTankRenderer` 的 `TextureAtlas.LOCATION_BLOCKS`（1.21.1 已弃用）改用 `InventoryMenu.BLOCK_ATLAS`。
+- `net/TankPaymentAccess` 的类 javadoc 与实际策略相反（写着未知视为允许，代码是拒绝），已改写。
 ## 1.0.5 - 2026-12-12
 
 ### Fixed

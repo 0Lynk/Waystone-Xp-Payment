@@ -1,5 +1,7 @@
 package com.olynk.waystonexppayment.config;
 
+import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
+
 /**
  * Immutable snapshot of the COMMON config, held in a volatile so it is readable at any time.
  * {@link #DEFAULTS} is used before the config file has been loaded.
@@ -27,6 +29,13 @@ public record XppSettings(int capacityMb, boolean allowBucketInteraction,
                     XppConfig.SKIP_PAYMENT_IN_CREATIVE.get(),
                     XppConfig.REMOTE_DESTINATION_PAYMENTS.get());
         } catch (IllegalStateException e) {
+            // WHY this logs instead of failing quietly: the fallback is a legitimate state (the COMMON config is not
+            // registered on the client's first lookup), but it is also what a renamed or misspelled config key looks
+            // like from here. Without this line a server owner watching a 16000 mB tank behave like the 4000 mB
+            // default has nothing to grep for.
+            WaystoneXpPaymentMod.LOGGER.warn(
+                    "Tank settings are unavailable ({}), so the built-in defaults are in effect: {}",
+                    e.toString(), DEFAULTS);
             current = DEFAULTS;
         }
     }

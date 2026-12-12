@@ -102,6 +102,13 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
         if (placer instanceof ServerPlayer player
                 && level.getBlockEntity(pos) instanceof XpPaymentTankBlockEntity tank) {
             tank.setOwner(player.getUUID(), player.getGameProfile().getName());
+            // WHY the owner is listed as well: canEdit() special-cases ownership but AccessList.allows() does not, so
+            // a tank whose owner is not on the list refuses to pay for that owner - the player who just placed it
+            // sees a grey teleport button on his own tank and has to find "+ add yourself" first. Only a whitelist
+            // needs the entry; in blacklist mode the same entry would be the one thing that denies him.
+            if (tank.access().isWhitelist()) {
+                tank.access().addPlayer(player.getUUID());
+            }
         }
     }
 

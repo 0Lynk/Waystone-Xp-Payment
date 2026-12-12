@@ -1,5 +1,5 @@
 {
   "type": "waystone_xp_payment:xp_fluid",
   "fluid": "openblocks_reborn:xp_juice",
-  "xp_per_bucket": 10
+  "xp_per_bucket": 50
 }

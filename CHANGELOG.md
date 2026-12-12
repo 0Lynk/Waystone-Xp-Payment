@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## 1.0.8 - 2026-12-12
+
+- 付款改为三段式：源罐 → 目的罐 → 玩家经验；都补不足则拒绝传送且不消耗任何流体与经验。
+- 客户端预览按「所有候选罐池之和 + 玩家经验」判定，两个半满罐不再被误判为付不起。
+- Checkstyle 接入构建（5 个 error 已清、6 条复杂度 warning 记为债务）；MissingSwitchDefault 按仓内约定降级。
+- 文档回正：汇率只由数据包决定（README）、design.md 命令名与状态提示、CHANGELOG 授权范围改为 64 条上限。
 ## 1.0.7 - 2026-12-12
 
 ### 修复

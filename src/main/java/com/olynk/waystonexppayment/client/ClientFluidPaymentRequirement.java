@@ -61,12 +61,10 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
 
     @Override
     public boolean canAfford(Player player) {
-        TankSnapshot snapshot = snapshot(player);
-        boolean tankBlocks = snapshot.hasReading()
-                ? !PoolQuote.of(costXp, snapshot.poolXp(), snapshot.rate(), player.totalExperience).affordable()
-                // No tank paying here, so this entry is a plain XP trip again: the vanilla rule, which is the one
-                // the server applies when its own tank search comes up empty.
-                : player.totalExperience < costXp;
+        // The server charges the source tank first, then the destination tank, then the player, so what matters
+        // here is the sum: two half-full tanks must not each be judged on their own and grey a payable trip.
+        int pools = totalPoolXp(player);
+        boolean tankBlocks = pools + player.totalExperience < costXp;
         if (tankBlocks && !skipsPayment(player)) {
             return false;
         }
@@ -91,17 +89,11 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
      * "the tank is short" from "the player is short".
      */
     public String describeAffordability(Player player) {
-        TankSnapshot snapshot = snapshot(player);
+        int pools = totalPoolXp(player);
         int held = player.totalExperience;
-        if (!snapshot.hasReading()) {
-            return "no tank paying here, the vanilla XP rule applies, player " + held + " XP, cost " + costXp
-                    + " XP";
-        }
-        PoolQuote quote = PoolQuote.of(costXp, snapshot.poolXp(), snapshot.rate(), held);
-        String shortfall = quote.affordable() ? ""
-                : ", short " + quote.missingXp() + " XP (" + quote.missingMb() + " mB)";
-        return "tank " + quote.xpFromTank() + " of " + snapshot.poolXp() + " XP, player " + quote.xpFromPlayer()
-                + " of " + held + " XP, cost " + costXp + " XP" + shortfall;
+        int shortfall = Math.max(0, costXp - pools - held);
+        return "tanks hold " + pools + " XP, player " + held + " XP, cost " + costXp + " XP"
+                + (shortfall == 0 ? "" : ", short " + shortfall + " XP");
     }
 
     /**
@@ -140,6 +132,22 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
         return emptyPool == null ? TankSnapshot.unknown() : TankSnapshot.reading(emptyPool, emptyRate);
     }
 
+    /** Every paying tank's XP, summed; the order does not matter because the server only asks whether they cover it. */
+    private int totalPoolXp(Player player) {
+        Level level = player.level();
+        int total = 0;
+        for (TankSlot slot : candidates) {
+            Integer pool = loadedPool(level, slot);
+            if (pool == null) {
+                pool = XppTankMirror.paying(slot.dimension(), slot.pos())
+                        .map(XppTankSyncPayload.Entry::poolXp).orElse(null);
+            }
+            if (pool != null && pool > 0) {
+                total += pool;
+            }
+        }
+        return total;
+    }
     @Nullable
     private static Integer loadedPool(Level level, TankSlot slot) {
         XpPaymentTankBlockEntity tank = loadedTank(level, slot);

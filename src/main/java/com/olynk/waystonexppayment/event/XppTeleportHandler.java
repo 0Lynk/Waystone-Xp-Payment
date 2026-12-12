@@ -1,5 +1,6 @@
 package com.olynk.waystonexppayment.event;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.annotation.Nullable;
@@ -61,21 +62,31 @@ public final class XppTeleportHandler {
                     "XP level requirements are not covered by the fluid tank; the player still pays those");
         }
 
-        // The tank can hang under either end of the trip: below the waystone the player travels from, or below
-        // the destination waystone (arriving somewhere should be payable by that place's pool too).
-        Payer payer = payerAt(context.getFromWaystone().orElse(null), player, "source");
-        if (payer == null) {
-            payer = payerAt(context.getTargetWaystone(), player, "destination");
+        // The tanks can hang under either end of the trip: below the waystone the player travels from, or below the
+        // destination waystone. Both may pay, in that order, and the player's own XP covers whatever is left - so
+        // two half-full tanks still let the trip through instead of each being judged on its own.
+        List<FluidPaymentRequirement.Payer> payers = new ArrayList<>(2);
+        Payer source = payerAt(context.getFromWaystone().orElse(null), player, "source");
+        if (source != null) {
+            payers.add(new FluidPaymentRequirement.Payer(source.level(), source.pos(), source.kind()));
+            WaystoneXpPaymentMod.LOGGER.info("Source tank at {}: {} (cost {} XP, pool {} XP)",
+                    source.pos().toShortString(), source.contents(), cost, source.poolXp());
         }
-        if (payer == null) {
+        if (XppSettings.current().remoteDestinationPayments()) {
+            Payer destination = payerAt(context.getTargetWaystone(), player, "destination");
+            if (destination != null) {
+                payers.add(new FluidPaymentRequirement.Payer(destination.level(), destination.pos(),
+                        destination.kind()));
+                WaystoneXpPaymentMod.LOGGER.info("Destination tank at {}: {} (cost {} XP, pool {} XP)",
+                        destination.pos().toShortString(), destination.contents(), cost, destination.poolXp());
+            }
+        }
+        if (payers.isEmpty()) {
             return;
         }
 
-        WaystoneXpPaymentMod.LOGGER.info("Teleport paid from the {} tank at {}: {} (cost {} XP, pool {} XP)",
-                payer.kind(), payer.pos().toShortString(), payer.contents(), cost, payer.poolXp());
-
         WarpRequirement residual = XpRequirementScanner.withoutXpCost(current);
-        event.setRequirements(new FluidPaymentRequirement(residual, payer.level(), payer.pos(), cost));
+        event.setRequirements(new FluidPaymentRequirement(residual, payers, cost));
     }
 
     /** The paying tank below a waystone, or {@code null} when there is none the player may use. */

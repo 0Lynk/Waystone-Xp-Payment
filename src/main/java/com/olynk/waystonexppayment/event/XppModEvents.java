@@ -4,7 +4,6 @@ import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 import com.olynk.waystonexppayment.client.XppClientState;
 import com.olynk.waystonexppayment.config.XppConfig;
 import com.olynk.waystonexppayment.config.XppSettings;
-import com.olynk.waystonexppayment.fluid.FluidRates;
 import com.olynk.waystonexppayment.net.XppAccessPayload;
 import com.olynk.waystonexppayment.net.XppMembersPayload;
 import com.olynk.waystonexppayment.net.XppServerHandler;

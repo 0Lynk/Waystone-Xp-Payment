@@ -23,3 +23,6 @@ desktop.ini
 
 # runtime and build logs, never shipped
 /logs/
+
+# dev probe run artifacts (logs, screenshots, token file)
+.mcdev/

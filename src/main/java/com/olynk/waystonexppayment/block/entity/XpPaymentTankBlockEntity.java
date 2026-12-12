@@ -130,8 +130,19 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         }
         if (level instanceof ServerLevel serverLevel) {
             FluidStack fluid = tank.getFluid();
-            TankLedger.get(serverLevel.getServer()).publish(serverLevel.dimension().location(), worldPosition,
-                    FluidRates.idOf(fluid), fluid.getAmount(), access.save());
+            ResourceLocation dimension = serverLevel.dimension().location();
+            TankLedger ledger = TankLedger.get(serverLevel.getServer());
+            // WHY an empty tank gives its row back: a row exists so a tank in an unloaded chunk can still answer
+            // "how much XP could you pay". A tank holding nothing cannot pay anything, for anybody, so the row
+            // carries no information - while it does spend one of the ledger's MAX_ROWS forever, and placing tanks
+            // is cheap. The access list deliberately plays no part: an empty tank pays nobody whatever its list says
+            // (a whitelist naming players still has nothing to give), and once anything is put in it the next
+            // setChanged publishes the row again.
+            if (fluid.getAmount() <= 0) {
+                ledger.forget(dimension, worldPosition);
+                return;
+            }
+            ledger.publish(dimension, worldPosition, FluidRates.idOf(fluid), fluid.getAmount(), access.save());
         }
     }
 

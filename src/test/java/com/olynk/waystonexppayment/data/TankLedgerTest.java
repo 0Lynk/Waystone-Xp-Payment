@@ -147,4 +147,32 @@ class TankLedgerTest {
     }
 
     private static final int MAX_PLUS_ONE_X = TankLedger.MAX_ROWS;
+
+    @Test
+    void drainToZeroKeepsTheRowSoARollbackCanRestoreIt() {
+        // WHY this is a rule and not an implementation detail: the rollback path credits the row it charged, and a
+        // drain that deleted the row would make that credit a no-op - fluid a failed teleport had taken would be
+        // gone. Only the tank itself (publishToLedger) is allowed to give a row back.
+        ledger.publish(OVERWORLD, TANK, EXPERIENCE, 100, new CompoundTag());
+
+        assertEquals(100, ledger.drain(OVERWORLD, TANK, 100));
+        TankLedger.Row emptied = ledger.get(OVERWORLD, TANK);
+        assertNotNull(emptied, "a drained row must survive at 0 mB");
+        assertEquals(0, emptied.amountMb());
+
+        ledger.credit(OVERWORLD, TANK, 100);
+        assertEquals(100, ledger.get(OVERWORLD, TANK).amountMb());
+    }
+
+    @Test
+    void forgetOfAMissingRowEmitsNoChangeAndBumpsNoRevision() {
+        // WHY idempotence matters: an empty unrestricted tank calls forget from every setChanged(), and a pipe that
+        // keeps nudging an empty tank would otherwise put a payload on the wire every tick.
+        long before = ledger.revision();
+
+        ledger.forget(OVERWORLD, TANK);
+
+        assertEquals(before, ledger.revision());
+        assertTrue(ledger.takeChanges().isEmpty());
+    }
 }

@@ -37,6 +37,10 @@ public final class TankLedger extends SavedData {
     public static final String DATA_NAME = "waystone_xp_payment_ledger";
 
     /** Rows kept before new tanks are refused a row; see {@link #publish} for why refusing is safe. */
+    // TODO(ledger-cap): an empty tank takes a row too, because placing one runs setChanged -> publish. A build with
+    // more than MAX_ROWS placed tanks therefore starves the tanks that matter, and the 4097th silently loses the
+    // ability to pay while unloaded. The cheaper fix than eviction is to skip the row for a tank that is empty and
+    // unrestricted (nothing can ask it for a value while unloaded), so rows only go to tanks that can answer.
     public static final int MAX_ROWS = 4096;
 
     private static final String TAG_ROWS = "rows";

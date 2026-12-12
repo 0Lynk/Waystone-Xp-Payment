@@ -12,10 +12,9 @@ import net.minecraft.world.entity.player.Player;
  * <p>The server evaluates this when it pushes a slot to the client, and the client only ever receives the verdict -
  * an access list cannot be shipped to a client that may not be a member of the teams on it.
  *
- * <p>Unknown is treated as allowed, and only for a reason: when the list names teams but no team mod can answer,
- * the honest state is "nobody here can tell", and greying the button on that would refuse a payment the server
- * would have accepted. A tank whose access failed for any answerable reason is denied, which is the case that
- * matters for not offering somebody else's pool.
+ * <p>A tank that never configured an access list allows everybody, which is what the empty tag means. Every other
+ * case defers to {@link AccessList#allows}, whose rule is "whitelist admits only the listed, blacklist admits
+ * everyone else" - so a whitelist naming a team no loaded mod can resolve admits nobody rather than everybody.
  */
 public final class TankPaymentAccess {
 

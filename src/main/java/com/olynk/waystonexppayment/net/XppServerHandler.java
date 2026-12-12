@@ -143,6 +143,12 @@ public final class XppServerHandler {
         if (tank.ownerId() == null) {
             String name = player.getGameProfile().getName();
             tank.setOwner(player.getUUID(), name);
+            // WHY the claim also lists the player: ownership lets him edit but not pay (AccessList.allows() has no
+            // owner case), so an old tank that was never listed would keep greying the button for the very player
+            // who just claimed it. A blacklist needs no entry, and adding one there would deny him.
+            if (tank.access().isWhitelist()) {
+                tank.access().addPlayer(player.getUUID());
+            }
             WaystoneXpPaymentMod.LOGGER.info("Tank {} claimed by {} [uuid={}]",
                     tank.getBlockPos().toShortString(), name, player.getUUID());
             player.displayClientMessage(Component.translatable("access.claimed", name), false);

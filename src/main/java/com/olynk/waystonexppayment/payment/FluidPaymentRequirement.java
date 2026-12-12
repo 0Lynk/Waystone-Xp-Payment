@@ -78,14 +78,16 @@ public final class FluidPaymentRequirement implements WarpRequirement {
         TankLedger.Row row = TankLedger.get(level.getServer()).get(level.dimension().location(), tankPos);
         int poolXp;
         XpRate rate;
-        if (tank != null && row != null) {
-            // WHY the smaller of the two: the chunk can load between this check and the drain, and a tank that
-            // loads adopts its row, so both copies are then live. A pipe that ran while the chunk was away leaves
-            // the row lower than the tank's own tag would have said; promising the larger number would bill the
-            // player for fluid that is already gone, and the shortfall would land on their own experience bar.
-            poolXp = Math.min(tank.poolXp(), FluidRates.xpValue(row.fluidId(), row.amountMb()));
-            rate = tank.rate();
-        } else if (tank != null) {
+        if (tank != null) {
+            // WHY the loaded tank wins outright and the row is not consulted: 1.0.1 let a loaded tank publish on
+            // every contents change, so while the chunk is loaded the row is a copy of this very object, and a row
+            // left behind by an earlier fluid (or by a fill that only the tag saw) made the smaller-of-the-two rule
+            // bill zero mB for a full tank - the owner's report of a tank that never paid. The row's one job is to
+            // answer for a tank that cannot answer for itself.
+            //
+            // Publishing first costs one comparison: TankLedger.publish is a no-op unless contents or access
+            // actually changed, so the row cannot stay stale past a payment either.
+            tank.publishToLedger();
             poolXp = tank.poolXp();
             rate = tank.rate();
         } else if (row != null) {

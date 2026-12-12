@@ -117,8 +117,11 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
      * <p>Called on every contents change rather than per tick: a pipe that pushes 10 mB at a time fires this ten
      * times a second, and each call is one map write and one comparison. A periodic walk over every loaded tank
      * instead would cost the same on an idle server and lag behind on a busy one.
+     *
+     * <p>Public because the payment path calls it before quoting: while this tank is loaded the row is only a copy
+     * of it, and a copy that lags behind by one fill is a copy that can quote a smaller pool than the tank holds.
      */
-    private void publishToLedger() {
+    public void publishToLedger() {
         // WHY this refuses to publish before hydration: the tank reads as empty until its contents come back from
         // the ledger, and a publish of that empty read-back overwrites the row holding the real contents. That is
         // a silent wipe of every tank on the first chunk load after a restart.

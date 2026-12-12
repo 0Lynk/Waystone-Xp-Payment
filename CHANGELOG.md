@@ -4,21 +4,29 @@ All notable changes to this project are documented here.
 
 ## 1.0.2 - 2026-12-12
 
-**Fluid is now billed at the rate the mods themselves use, and every tank payment leaves an audit line.**
+**A loaded tank now answers for itself, and every tank payment leaves an audit line. The built-in rate table is
+unchanged.**
 
 ### Fixed
 
-- `create_enchantment_industry:experience` is worth 1000 XP per bucket (1 mB per XP), the value its own
-  `fluid/unit/experience` datamap defaults to; it was declared at 200, so a payment drained five times the fluid
-  the enchanter itself would have taken.
-- `openblocks_reborn:xp_juice` is worth 50 XP per bucket (the 20 mB-per-XP convention the same datamap uses for
-  every other XP fluid in the pack); it was declared at 10.
+- **A payment no longer reads the smaller of the tank and its ledger row.** 1.0.1 made a loaded tank publish on
+  every contents change, which turns the row into a copy of that tank - and once a row is a copy it can also be a
+  *stale* copy, from an earlier fluid or from a fill only the tag saw. Taking the smaller of the two billed zero mB
+  for a full tank, which is how a tank could pay nothing while its neighbour paid every trip. While the chunk is
+  loaded the tank is authoritative; the row answers only for a tank that cannot answer for itself.
+- **A payment publishes the loaded tank's contents before quoting**, so the row cannot lag behind a fill either.
 
 ### Added
 
 - One INFO line per tank payment: cost, planned mB, drained mB, XP actually charged, and whether the loaded tank
   or the ledger answered. A tank's contents exist in two copies, so "the fluid was not taken" is undecidable
   without saying which copy answered.
+
+### Notes
+
+- The built-in `xp_per_bucket` values are the table the README documents (200 for Create Enchantment Industry, 10
+  for the rest). They are pack data, not code: a pack reprices a fluid by declaring it. This release deliberately
+  changes none of them.
 
 ## 1.0.1 - 2026-12-12
 

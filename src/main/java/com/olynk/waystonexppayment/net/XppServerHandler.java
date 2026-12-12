@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
+import com.olynk.waystonexppayment.auth.AccessList;
 import com.olynk.waystonexppayment.auth.TeamResolver;
 import com.olynk.waystonexppayment.auth.TeamResolvers;
 import com.olynk.waystonexppayment.block.entity.XpPaymentTankBlockEntity;
@@ -171,7 +172,18 @@ public final class XppServerHandler {
     }
 
     /**
-     * Only currently online players may be added.     *
+     * Tells the editor why nothing appeared in the list.
+     *
+     * <p>WHY a chat line and not a new payload status: the screen already re-reads the server's state after every
+     * operation, so a refused add shows up as an unchanged list - which reads as a broken button rather than a rule.
+     * A message needs no wire change, and the status byte stays reserved for the outcomes it already describes.
+     */
+    private static void reportFull(ServerPlayer player) {
+        player.displayClientMessage(Component.translatable("access.list_full", AccessList.MAX_ENTRIES), false);
+    }
+
+    /**
+     * Only currently online players may be added.
      * <p>The UUID comes from the client, so it is checked against the server's own list rather than trusted: any
      * id that is not an online player here would be an unverifiable identity stored forever in the world save.
      */
@@ -183,7 +195,10 @@ public final class XppServerHandler {
             return false;
         }
         boolean added = tank.access().addPlayer(target);
-        log(tank, player, added ? "added player" : "player already listed", target, payload.label());
+        if (!added && tank.access().isFull()) {
+            reportFull(player);
+        }
+        log(tank, player, added ? "added player" : "player not added", target, payload.label());
         return added;
     }
 
@@ -196,7 +211,10 @@ public final class XppServerHandler {
             return false;
         }
         boolean added = tank.access().addTeam(target);
-        log(tank, player, added ? "added team" : "team already listed", target, payload.label());
+        if (!added && tank.access().isFull()) {
+            reportFull(player);
+        }
+        log(tank, player, added ? "added team" : "team not added", target, payload.label());
         return added;
     }
 

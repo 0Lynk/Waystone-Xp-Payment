@@ -30,6 +30,21 @@ import net.minecraft.world.entity.player.Player;
  */
 public final class AccessList {
 
+    /**
+     * How many entries one tank may carry, counting players, teams and legacy names together.
+     *
+     * <p>WHY 64: an entry costs about 20-25 bytes of NBT, and the ledger holds one row per tank, so the cost is
+     * entries x tanks x rows - 10000 players on every one of the 4096 rows would be about a gigabyte of heap
+     * loaded on the main thread at world start. 64 keeps a full ledger under a couple of megabytes while still
+     * letting a normal base list everybody it shares with. A team entry is one id however many members it has,
+     * so the large-server case belongs to teams, not to enumerating players.
+     *
+     * <p>WHY the cap is enforced on adds only: a world saved before this limit may hold more, and silently dropping
+     * entries at load would revoke access from players who never saw a reason for it. The owner can still trim such
+     * a list by hand.
+     */
+    public static final int MAX_ENTRIES = 64;
+
     private boolean whitelist = true;
     private final Set<UUID> players = new LinkedHashSet<>();
     private final Set<UUID> teams = new LinkedHashSet<>();
@@ -64,6 +79,16 @@ public final class AccessList {
         return players.isEmpty() && teams.isEmpty() && legacyPlayers.isEmpty() && legacyTeams.isEmpty();
     }
 
+    /** Entries across all four sets: the quantity {@link #MAX_ENTRIES} is measured against. */
+    public int totalEntries() {
+        return players.size() + teams.size() + legacyPlayers.size() + legacyTeams.size();
+    }
+
+    /** Whether one more entry would exceed {@link #MAX_ENTRIES}. */
+    public boolean isFull() {
+        return totalEntries() >= MAX_ENTRIES;
+    }
+
     public boolean isPlayerListed(UUID playerId) {
         return players.contains(playerId);
     }
@@ -73,6 +98,9 @@ public final class AccessList {
     }
 
     public boolean addPlayer(UUID playerId) {
+        if (isFull() && !players.contains(playerId)) {
+            return false;
+        }
         return players.add(playerId);
     }
 
@@ -84,7 +112,13 @@ public final class AccessList {
         if (playerId != null) {
             return addPlayer(playerId);
         }
-        return name != null && !name.isBlank() && legacyPlayers.add(name);
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        if (isFull() && !legacyPlayers.contains(name)) {
+            return false;
+        }
+        return legacyPlayers.add(name);
     }
 
     public boolean removePlayer(UUID playerId) {
@@ -110,7 +144,13 @@ public final class AccessList {
      * so this is a no-op rather than an error, and it keeps an unrepresentable entry out of the saved NBT.
      */
     public boolean addTeam(@Nullable UUID teamId) {
-        return teamId != null && teams.add(teamId);
+        if (teamId == null) {
+            return false;
+        }
+        if (isFull() && !teams.contains(teamId)) {
+            return false;
+        }
+        return teams.add(teamId);
     }
 
     public boolean removeTeam(UUID teamId) {

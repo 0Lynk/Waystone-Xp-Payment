@@ -20,6 +20,7 @@
   "commands.waystone_xp_payment.remove.team": "Removed team %s from the tank access list",
   "commands.waystone_xp_payment.remove.team.none": "No team entry matched %s",
   "access.no_permission": "Only the tank's owner, or a member of the owner's team, may change its access list.",
+  "access.list_full": "This tank already lists %s entries, which is the limit. Remove one to add another.",
   "access.claimed": "You are now the owner of this tank (%s). Only you and your team may edit it.",
   "access.owner": "Owner: %s",
   "access.owner.none": "Owner: unclaimed",

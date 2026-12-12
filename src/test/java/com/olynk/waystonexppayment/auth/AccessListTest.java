@@ -65,4 +65,43 @@ class AccessListTest {
         assertEquals(Set.of(TEAM), reloaded.teams());
         assertFalse(reloaded.isWhitelist());
     }
+
+    @Test
+    void theCapStopsNewEntriesButKeepsExistingOnes() {
+        // WHY the cap is a rule and not a UI check: XppServerHandler re-adds whatever the client sends, so a
+        // modified client could otherwise grow a tank's list without limit - and every ledger row carries the
+        // whole list, so the cost multiplies by the number of tanks.
+        AccessList list = new AccessList();
+        for (int i = 0; i < AccessList.MAX_ENTRIES; i++) {
+            assertTrue(list.addPlayer(new UUID(0L, i + 1L)), "entry " + i + " must fit");
+        }
+        assertEquals(AccessList.MAX_ENTRIES, list.totalEntries());
+        assertTrue(list.isFull());
+
+        assertFalse(list.addPlayer(new UUID(0L, 9999L)), "a new entry past the cap must be refused");
+        assertEquals(AccessList.MAX_ENTRIES, list.totalEntries());
+
+        assertFalse(list.addPlayer(new UUID(0L, 1L)), "re-adding an existing id changes nothing");
+        assertFalse(list.addTeam(new UUID(1L, 1L)), "the cap counts players and teams together");
+    }
+
+    @Test
+    void loadingKeepsAnOverCapListInsteadOfTruncatingIt() {
+        // WHY: a world saved before the cap may hold more entries, and dropping some at load would revoke access
+        // from players who never saw a reason for it. The owner trims such a list by hand.
+        // A saved list this large can only come from a world written before the cap, so build the NBT by hand
+        // instead of going through addPlayer (which would refuse the last five entries).
+        CompoundTag tag = new CompoundTag();
+        tag.putBoolean("whitelist", true);
+        ListTag uuids = new ListTag();
+        for (int i = 0; i < AccessList.MAX_ENTRIES + 5; i++) {
+            uuids.add(NbtUtils.createUUID(new UUID(0L, i + 1L)));
+        }
+        tag.put("playerUuids", uuids);
+
+        AccessList reloaded = AccessList.load(tag);
+
+        assertEquals(AccessList.MAX_ENTRIES + 5, reloaded.totalEntries());
+        assertTrue(reloaded.isFull());
+    }
 }

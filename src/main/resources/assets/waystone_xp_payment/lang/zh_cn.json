@@ -20,6 +20,7 @@
   "commands.waystone_xp_payment.remove.team": "已将队伍 %s 从储罐访问列表移除",
   "commands.waystone_xp_payment.remove.team.none": "没有匹配 %s 的队伍条目",
   "access.no_permission": "只有储罐所有者或所有者所在队伍的成员可以修改访问列表。",
+  "access.list_full": "这个储罐已经记录了 %s 个条目，达到上限。要添加新的条目，请先移除一个。",
   "access.claimed": "你现在是这个储罐的所有者（%s）。只有你和你的队伍可以修改它。",
   "access.owner": "所有者：%s",
   "access.owner.none": "所有者：未认领",

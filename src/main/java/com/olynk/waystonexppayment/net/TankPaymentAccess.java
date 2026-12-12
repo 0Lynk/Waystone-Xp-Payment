@@ -1,7 +1,6 @@
 package com.olynk.waystonexppayment.net;
 
 import com.olynk.waystonexppayment.auth.AccessList;
-import com.olynk.waystonexppayment.auth.TeamResolver;
 import com.olynk.waystonexppayment.auth.TeamResolvers;
 
 import net.minecraft.nbt.CompoundTag;
@@ -27,12 +26,11 @@ public final class TankPaymentAccess {
         if (access == null || access.isEmpty()) {
             return true;
         }
-        AccessList list = AccessList.load(access);
-        TeamResolver resolver = TeamResolvers.get();
-        if (list.allows(player, resolver)) {
-            return true;
-        }
-        boolean namesTeams = !list.teams().isEmpty() || !list.legacyTeams().isEmpty();
-        return namesTeams && !resolver.available();
+        // WHY there is no permissive escape for a missing team mod: a whitelist that names a team it cannot resolve
+        // is a whitelist that has not admitted anybody (AccessList.allows ends on `whitelist == listed`). Reading
+        // "cannot tell" as "yes" would let every player drain a tank its owner restricted to a team - the one
+        // mistake this rule must never make. A blacklist names no one it cannot resolve, so it still admits
+        // everyone, which is why it needs no special case.
+        return AccessList.load(access).allows(player, TeamResolvers.get());
     }
 }

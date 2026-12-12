@@ -1,5 +1,6 @@
 package com.olynk.waystonexppayment.client;
 
+import com.olynk.waystonexppayment.menu.XpPaymentTankMenu;
 import com.olynk.waystonexppayment.net.XppMembersPayload;
 import com.olynk.waystonexppayment.net.XppStatePayload;
 import com.olynk.waystonexppayment.net.XppTankSyncPayload;
@@ -16,7 +17,13 @@ public final class XppClientState {
 
     public static void accept(XppStatePayload payload) {
         latest = payload;
-        if (Minecraft.getInstance().screen instanceof XpPaymentTankScreen screen) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null && minecraft.player.containerMenu instanceof XpPaymentTankMenu menu) {
+            // WHY the client binds as well: stillValid is evaluated on both sides, and an unbound client menu
+            // would only close when the server got around to closing it - a visible lag when walking away.
+            menu.bind(payload.pos());
+        }
+        if (minecraft.screen instanceof XpPaymentTankScreen screen) {
             screen.onState(payload);
         }
     }

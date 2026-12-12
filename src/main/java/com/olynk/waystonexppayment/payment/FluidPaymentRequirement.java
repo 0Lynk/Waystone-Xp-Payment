@@ -49,7 +49,8 @@ public final class FluidPaymentRequirement implements WarpRequirement {
     private int paidPlayerXp;
     private boolean consumed;
 
-    public FluidPaymentRequirement(@Nullable WarpRequirement residual, ServerLevel level, BlockPos tankPos, int costXp) {
+    public FluidPaymentRequirement(@Nullable WarpRequirement residual, ServerLevel level, BlockPos tankPos,
+                                    int costXp) {
         this.residual = residual;
         this.level = level;
         this.tankPos = tankPos;

@@ -28,9 +28,4 @@ public record PaymentSplit(int costXp, int xpFromFluid, XpRate rate, int fluidUs
         return new PaymentSplit(quote.costXp(), quote.xpFromTank(), rate, quote.tankMb(), quote.xpFromPlayer(),
                 quote.affordable());
     }
-
-    /** Nothing to pay at all - callers should leave the teleport untouched instead of installing this split. */
-    public boolean isNoop() {
-        return costXp <= 0;
-    }
 }

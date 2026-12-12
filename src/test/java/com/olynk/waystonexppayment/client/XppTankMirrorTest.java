@@ -83,7 +83,8 @@ class XppTankMirrorTest {
     @Test
     void entriesAreKeyedByDimensionAndPosition() {
         XppTankMirror.accept(new XppTankSyncPayload(OVERWORLD,
-                List.of(XppTankSyncPayload.Entry.of(POS, 900, 100, 1L), XppTankSyncPayload.Entry.of(POS2, 10, 100, 2L))));
+                List.of(XppTankSyncPayload.Entry.of(POS, 900, 100, 1L),
+                        XppTankSyncPayload.Entry.of(POS2, 10, 100, 2L))));
 
         assertEquals(10, XppTankMirror.get(OVERWORLD, POS2).poolXp());
         assertNull(XppTankMirror.get(ResourceLocation.fromNamespaceAndPath("minecraft", "the_nether"), POS));

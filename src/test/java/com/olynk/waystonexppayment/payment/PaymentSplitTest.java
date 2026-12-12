@@ -86,10 +86,9 @@ class PaymentSplitTest {
     }
 
     @Test
-    void zeroCostIsANoop() {
+    void zeroCostHasNothingToDrain() {
         PaymentSplit split = PaymentSplit.compute(0, 0, ONE_XP_PER_MB, 0);
 
-        assertTrue(split.isNoop());
         assertTrue(split.affordable());
         assertEquals(0, split.fluidUsedMb());
     }

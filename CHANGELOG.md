@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here.
 
+## 1.0.7 - 2026-12-12
+
+### 修复
+
+- 罐子界面现在会因为**走远（超过 8 格）**或**罐子被拆**而自动关闭。此前 `bind()` 从未被调用，`stillValid` 恒为 true，
+  界面可以停在任意距离上继续操作（旧评审 P1-4 / §4）。
+
+### 内建检查
+
+- 新增 `sourceLint` 任务并挂到 `check`：禁 `System.out`、禁 `printStackTrace`、禁通配 import、行宽 120、
+  禁 tab、禁空 catch。首次运行清出 5 处超宽行，已折行。
+- `config/checkstyle/checkstyle.xml` 一并入库，供能拉到检查器 jar 的环境使用（本机网络在 13 MB 的
+  checkstyle jar 上停滞，插件未接入构建）。
+- 删除死代码 `PaymentSplit.isNoop()`（仅测试引用）。
 ## 1.0.6 - 2026-12-12
 
 ### Fixed

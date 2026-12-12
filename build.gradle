@@ -95,3 +95,74 @@ tasks.named('processResources', ProcessResources).configure {
         expand replaceProperties
     }
 }
+
+// Static analysis gate. WHY not Checkstyle: its tool jar (13 MB) cannot be fetched on this network - the
+// download stalls after the POM while repo1 answers metadata requests, so a plugin-based gate would make every
+// fresh clone unbuildable. `config/checkstyle/checkstyle.xml` is kept for whoever has the jar; this task covers
+// the same rule set with plain regexes so the gate runs offline and in CI.
+def lintSources = { dirs ->
+    def problems = []
+    dirs.each { dir ->
+        def root = file(dir)
+        if (!root.exists()) {
+            return
+        }
+        root.eachFileRecurse { f ->
+            if (!f.name.endsWith('.java')) {
+                return
+            }
+            def rel = f.path.substring(projectDir.path.length() + 1)
+            def lines = f.readLines('UTF-8')
+            lines.eachWithIndex { line, i ->
+                def at = "${rel}:${i + 1}"
+                if (line.contains('System.out.')) {
+                    problems << "${at}: System.out - use WaystoneXpPaymentMod.LOGGER"
+                }
+                if (line.contains('.printStackTrace(')) {
+                    problems << "${at}: printStackTrace - log the throwable instead"
+                }
+                if (line ==~ /import\s+[^;]*\*;.*/) {
+                    problems << "${at}: wildcard import"
+                }
+                // 120 columns, but let a long URL in a comment pass: wrapping those hurts more than it helps.
+                if (line.length() > 120 && !(line =~ /https?:\/\//)) {
+                    problems << "${at}: ${line.length()} columns (max 120)"
+                }
+                if (line.contains('\t')) {
+                    problems << "${at}: tab character"
+                }
+            }
+            if (lines && lines.last().trim().isEmpty()) {
+                problems << "${rel}: ${lines.size()}: trailing blank line"
+            }
+            // Empty catch or catch that only swallows: the project rule forbids it outright.
+            def text = f.getText('UTF-8')
+            def matcher = text =~ /(?s)catch\s*\([^)]*\)\s*\{\s*\}/
+            while (matcher.find()) {
+                problems << "${rel}: empty catch block"
+            }
+        }
+    }
+    problems
+}
+
+tasks.register('sourceLint') {
+    group = 'verification'
+    description = 'Project rules that must never reach a build: no System.out, no wildcard imports, 120 columns.'
+    def mainDir = 'src/main/java'
+    def testDir = 'src/test/java'
+    inputs.files(fileTree(mainDir), fileTree(testDir))
+    outputs.upToDateWhen { false }
+    doLast {
+        def problems = lintSources([mainDir, testDir])
+        if (!problems.isEmpty()) {
+            problems.each { logger.error(it) }
+            throw new GradleException("sourceLint found ${problems.size()} problem(s)")
+        }
+        logger.lifecycle('sourceLint: clean')
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'sourceLint'
+}

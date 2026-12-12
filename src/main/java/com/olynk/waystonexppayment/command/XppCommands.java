@@ -64,7 +64,8 @@ public final class XppCommands {
                                         .executes(ctx -> addTeam(ctx, StringArgumentType.getString(ctx, "name")))))
                         .then(Commands.literal("removeteam")
                                 .then(Commands.argument("name", StringArgumentType.greedyString())
-                                        .executes(ctx -> removeTeam(ctx, StringArgumentType.getString(ctx, "name")))))));
+                                        .executes(ctx -> removeTeam(ctx,
+                                                StringArgumentType.getString(ctx, "name")))))));
     }
 
     private static int info(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -93,7 +94,8 @@ public final class XppCommands {
         for (UUID id : access.players()) {
             int line = index++;
             ctx.getSource().sendSuccess(
-                    () -> Component.translatable("commands.waystone_xp_payment.info.player", line, id.toString()), false);
+                    () -> Component.translatable("commands.waystone_xp_payment.info.player", line,
+                            id.toString()), false);
         }
         index = 0;
         for (UUID id : access.teams()) {

@@ -49,7 +49,8 @@
     <li>
       <a href="#getting-started">Getting Started</a>
       <ul>
-        <li><a href="#for-players">For Players</a></li>
+        <li><a href="#requirements">Requirements</a></li>
+        <li><a href="#usage">Usage</a></li>
         <li><a href="#for-server-owners">For Server Owners</a></li>
         <li><a href="#for-modpack-developers">For Modpack Developers</a></li>
       </ul>
@@ -72,17 +73,18 @@
   <img src="docs/img/tank.png" alt="The XP Payment Tank" width="360">
 </p>
 
-[Waystones](https://github.com/TwelveIterations/Waystones) charges the travelling player for every teleport. On a
-server that makes XP a personal resource: everybody farms their own, an XP farm cannot pay for anybody else's travel,
-and a shared hub has no way to run on the base's supply instead of everybody's pockets.
+[Waystones](https://github.com/TwelveIterations/Waystones) charges experience for every teleport. In multiplayer that
+means each player has to keep some XP in reserve just to be able to travel between two places, and a player who loses
+that XP is left with a problem.
 
-Waystone XP Payment turns that cost into a **shared, automatable resource**. A tank of experience fluid sits under the
-waystone, and the teleport is paid out of the tank.
+This mod fixes that by turning the teleport cost into a **shared, automatable** resource.
 
-- one tank can fund a base, a teleport hub, or a whole shared network;
-- any tech mod's pipes, pumps and tanks can feed it through the standard NeoForge fluid capability;
-- who may draw from the pool is decided per player and per FTB team;
-- what a fluid is worth comes from a datapack, so a pack can reprice a fluid without touching Java.
+It adds a device called the **XP Payment Tank**: the fluid inside it pays the teleport cost in place of the player.
+Which fluids may pay is configurable, and pipes, pumps and tanks from any tech mod can feed the tank with a configured
+fluid. It also ships a permission system that allows or denies tank payment per player and per FTB team.
+
+What a fluid is worth comes from a datapack, so a pack can reprice a fluid without touching Java, and a fluid added by
+another mod can be priced without waiting for a new release of this one.
 
 <!-- SUPPORTED VERSIONS -->
 ## Supported Versions
@@ -96,27 +98,35 @@ waystone, and the teleport is paid out of the tank.
 - ✅ - In support; the active version, receiving all fixes and features.
 - ❌ - Not supported; no build exists for this version.
 
-The mod targets NeoForge **21.1.x** and Waystones **21.1.45 or newer** (built and tested against 21.1.46).
+The mod targets NeoForge **21.1.x** and Waystones **21.1.45 or newer** (built and tested against 21.1.45).
 
 <!-- GETTING STARTED -->
 ## Getting Started
 
-### For Players
+### Requirements
 
-1. Install NeoForge 21.1.x for Minecraft 1.21.1.
-2. Install [Waystones](https://modrinth.com/mod/waystones) 21.1.45 or newer; Balm comes with it.
-3. Drop `waystone_xp_payment-<version>.jar` from [releases](https://github.com/0Lynk/Waystone-Xp-Payment/releases/latest)
-   into your `mods` folder.
+- **Required to run**: Waystones.
+- **Required for payment itself**: any mod that provides an experience fluid. Built-in rates ship for Ender IO,
+  Industrial Foregoing, Create: Enchantment Industry, Beyond Dimensions, Cyclic, OpenBlocks Reborn and Sophisticated
+  Core.
+- **Optional integration**: [FTB Teams](https://www.curseforge.com/minecraft/mc-mods/ftb-teams-forge), for per-team
+  access lists.
 
-One jar serves both sides. Installing it on the client as well as the server is recommended: the tank screen, the
-tooltips and the greyed-out teleport entries are client-side.
+Install NeoForge 21.1.x for Minecraft 1.21.1, then [Waystones](https://modrinth.com/mod/waystones) 21.1.45 or newer
+(Balm comes with it), then drop `waystone_xp_payment-<version>.jar` from
+[releases](https://github.com/0Lynk/Waystone-Xp-Payment/releases/latest) into your `mods` folder.
 
-Optional: [FTB Teams](https://www.curseforge.com/minecraft/mc-mods/ftb-teams-forge) for team-based access lists.
+Both sides must install it. The client jar draws the tank screen, the tooltips and the unavailable teleport entries; the server jar settles the cost.
 
-To use it, place an **XP Payment Tank** and put the teleport source **directly on top of it** — a waystone, warp plate,
-warp portal or sharestone all work. Fill the tank with an accepted payment fluid (any pipe, or a bucket in hand), then
-teleport as usual. Right-clicking the tank opens its screen; **sneaking** and right-clicking does nothing, so you can
-pipe it or build on top of it without the screen appearing.
+### Usage
+
+1. Craft and place an **XP Payment Tank** (`waystone_xp_payment:xp_payment_tank`).
+2. Put the teleport source **directly on top of it** — a waystone, warp plate, warp portal or sharestone all work.
+3. Fill the tank with an accepted payment fluid (any pipe, or a bucket in hand).
+4. Right-click the tank to edit its access list; see [The Tank Screen](#the-tank-screen). Sneaking and right-clicking
+   does nothing, so you can pipe it or build on top of it without the screen appearing.
+5. Teleport as usual. The cost is settled in the order described under
+   [How a Teleport Is Paid](#how-a-teleport-is-paid).
 
 ### For Server Owners
 
@@ -191,10 +201,11 @@ id, then measure how much XP one bucket really is).
 
 When you click a destination, the cost is settled in this order:
 
-1. the tank **under the source** you are leaving;
-2. whatever it cannot cover is paid by a tank **under the destination**;
-3. whatever both miss is paid by the **player**;
-4. if even that is not enough, the teleport is cancelled and **nothing** is consumed.
+1. the tank under the waystone you are leaving from;
+2. if there is no tank there, or its fluid cannot cover the whole fare, the shortfall is paid by the tank under the
+   destination waystone;
+3. if the destination tank still cannot cover that shortfall, the player pays the rest out of their own XP;
+4. if that is still not enough, the teleport is cancelled and **neither XP nor fluid is consumed**.
 
 Entries in the destination list are greyed out ahead of time when the tank cannot cover the trip, and the tooltip says
 how much the tank covers and how much the trip needs. The server re-checks everything when you click, so a stale

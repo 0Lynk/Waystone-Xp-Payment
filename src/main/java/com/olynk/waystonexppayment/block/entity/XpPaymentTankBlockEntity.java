@@ -61,6 +61,14 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
      * as if they were real contents.
      */
     private boolean loading;
+
+    /**
+     * False until the level is known and the contents are back from the ledger (or the client copy is ready).
+     *
+     * <p>WHY publishing depends on it: a tank whose contents have not been hydrated reads as empty, and
+     * publishing that read-back is what silently empties every tank on the first load after a restart.
+     */
+    private boolean hydrated;
     /** Last refusal written to the log, plus how many identical ones were dropped since (see logRefusalOnce). */
     private String lastRefusal = "";
     private int suppressedRefusals;
@@ -111,6 +119,12 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
      * instead would cost the same on an idle server and lag behind on a busy one.
      */
     private void publishToLedger() {
+        // WHY this refuses to publish before hydration: the tank reads as empty until its contents come back from
+        // the ledger, and a publish of that empty read-back overwrites the row holding the real contents. That is
+        // a silent wipe of every tank on the first chunk load after a restart.
+        if (!hydrated) {
+            return;
+        }
         if (level instanceof ServerLevel serverLevel) {
             FluidStack fluid = tank.getFluid();
             TankLedger.get(serverLevel.getServer()).publish(serverLevel.dimension().location(), worldPosition,
@@ -297,7 +311,9 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         int[] owner = tag.getIntArray(OWNER_ID);
         ownerId = owner.length == 4 ? UUIDUtil.uuidFromIntArray(owner) : null;
         ownerName = tag.getString(OWNER_NAME);
-        adoptLedgerOrSeed();
+        // The level is not set yet while a chunk is being read, so hydration waits for setLevel: a publish from
+        // here would write the empty read-back over the row that holds the real contents.
+        hydrate();
     }
 
     /**
@@ -320,10 +336,46 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
             publishToLedger();
             return;
         }
+        // WHY an empty row loses to a non-empty tag: a save written by 1.0.1 carries no fluid in the tag at all,
+        // so the only way to see both is a world whose tag still holds contents from before that release. The
+        // 1.0.1 hydration bug emptied rows on the first load and could not put them back; this is what recovers
+        // those tanks instead of leaving them empty for good.
+        if (row.amountMb() <= 0 && tank.getFluidAmount() > 0) {
+            WaystoneXpPaymentMod.LOGGER.warn(
+                    "Tank at {} has an empty ledger row but its saved tag still holds {} mB of {}; restoring those "
+                            + "contents, which is the 1.0.1 hydration repair",
+                    worldPosition.toShortString(), tank.getFluidAmount(), FluidRates.idOf(tank.getFluid()));
+            publishToLedger();
+            return;
+        }
         adoptLedgerContents(row);
     }
 
+    @Override
+    public void setLevel(Level level) {
+        super.setLevel(level);
+        // WHY hydration happens here and not in loadAdditional: that call runs while the chunk is still being read,
+        // before a block entity knows which level it belongs to, so the ledger is unreachable from it. Hydrating
+        // when the level arrives is what puts the contents back before anything can read them.
+        hydrate();
+    }
+
     /**
+     * Puts the contents back once the level is known, or marks the client copy as ready.
+     *
+     * <p>On the client the contents arrived with the update tag, so there is nothing to look up; the flag still
+     * matters because it is what lets {@link #publishToLedger} run at all.
+     */
+    private void hydrate() {
+        if (hydrated || level == null) {
+            return;
+        }
+        hydrated = true;
+        if (level instanceof ServerLevel) {
+            adoptLedgerOrSeed();
+        }
+    }
+
     /** Puts the ledger's amount into the tank, resolving the fluid by id when it is not the one already stored. */
     private void adoptLedgerContents(TankLedger.Row row) {
         FluidStack stored = tank.getFluid();
@@ -398,7 +450,12 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        return saveWithoutMetadata(registries);
+        CompoundTag tag = saveWithoutMetadata(registries);
+        // WHY the fluid goes back in here, and only here: the saved tag deliberately leaves it out because the
+        // ledger owns it, but the client needs the contents to draw the tank and to price a warp entry. This tag
+        // travels on the wire and is never a durable copy, so it cannot disagree with the ledger.
+        tank.writeToNBT(registries, tag);
+        return tag;
     }
 
     @Nullable

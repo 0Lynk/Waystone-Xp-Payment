@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## 1.0.4 - 2026-12-12
+
+### Fixed
+- 空储罐不再在账本里留行：放置储罐本身就写行，4096 行上限因此可以被一排空罐填满，让真正在用的罐子失去"区块未加载也能付款"的能力。空罐对任何人都是 0 经验，行没有信息量，现在排空即回收，灌液即重建。
 ## 1.0.3 - 2026-12-12
 
 **The tank saves its contents again (as a mirror), and a whitelist that names an unresolvable team no longer admits

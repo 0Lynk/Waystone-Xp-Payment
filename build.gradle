@@ -42,6 +42,12 @@ neoForge {
 }
 
 dependencies {
+    // Shared logic (payment arithmetic, fluid rates, pure client layout maths). The module has no Minecraft
+    // dependency at all — :core:coreBoundary fails the build if one appears — so a bug fixed there is fixed for
+    // every version and loader the matrix produces, as long as the adapters stay thin.
+    implementation project(':core')
+    testImplementation project(':core')
+
     implementation "net.blay09.mods:waystones-neoforge:${waystones_version}"
     // Waystones' POM declares Balm as runtime-only, but the API we compile against (BalmEvent, Balm.getEvents)
     // lives there, so it has to be on the compile classpath too.
@@ -152,10 +158,12 @@ tasks.register('sourceLint') {
     description = 'Project rules that must never reach a build: no System.out, no wildcard imports, 120 columns.'
     def mainDir = 'src/main/java'
     def testDir = 'src/test/java'
-    inputs.files(fileTree(mainDir), fileTree(testDir))
+    def coreMainDir = 'core/src/main/java'
+    def coreTestDir = 'core/src/test/java'
+    inputs.files(fileTree(mainDir), fileTree(testDir), fileTree(coreMainDir), fileTree(coreTestDir))
     outputs.upToDateWhen { false }
     doLast {
-        def problems = lintSources([mainDir, testDir])
+        def problems = lintSources([mainDir, testDir, coreMainDir, coreTestDir])
         if (!problems.isEmpty()) {
             problems.each { logger.error(it) }
             throw new GradleException("sourceLint found ${problems.size()} problem(s)")
@@ -164,8 +172,14 @@ tasks.register('sourceLint') {
     }
 }
 
+tasks.named('jar', Jar) {
+    // The mod jar is the single thing a player installs, so the core classes have to travel inside it. Core is
+    // a code-organisation boundary, not a second mod: it ships no metadata and must not appear as one.
+    from(project(':core').sourceSets.main.output)
+}
+
 tasks.named('check') {
-    dependsOn 'sourceLint'
+    dependsOn 'sourceLint', ':core:check'
 }
 
 checkstyle {

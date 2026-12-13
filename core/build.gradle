@@ -1,0 +1,88 @@
+plugins {
+    id 'java-library'
+    id 'checkstyle'
+}
+
+// This module holds the logic that must behave identically on every Minecraft version and every mod loader:
+// the payment arithmetic, the fluid rate model and the pure client-side layout maths. It has no Minecraft,
+// NeoForge, Waystones, FTB or Mixin dependency on purpose — anything in here can be unit tested without a game
+// and is shared unchanged by the version/platform matrix described in docs/架构/多版本多加载器架构决策.md.
+// The boundary is enforced by coreBoundary (Gradle, also catches fully qualified uses) and by the IllegalImport
+// rule in checkstyle-core.xml, because a single stray import would quietly re-couple this module to one platform.
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Deliberately no compile-time dependency at all: nullability is documented in javadoc. A shared module that
+    // needs a third-party jar is one more thing every matrix target has to provide.
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Packages that may never appear in core. Minecraft and its loaders are the obvious ones; Waystones and FTB are
+// listed because a shared-logic module that depends on one integration cannot be shared with a platform where
+// that integration does not exist; Mixin is listed because it is a platform-specific bytecode trick, not logic.
+def forbidden = ['net.minecraft', 'net.neoforged', 'net.blay09', 'dev.ftb', 'org.spongepowered']
+
+tasks.register('coreBoundary') {
+    group = 'verification'
+    description = 'Fails when core reaches into a platform, an integration or Mixin.'
+    def sources = fileTree('src/main/java') { include '**/*.java' }
+    inputs.files(sources)
+    outputs.upToDateWhen { false }
+    doLast {
+        def problems = []
+        sources.each { f ->
+            def rel = rootProject.relativePath(f)
+            def text = f.getText('UTF-8')
+            // Comments are stripped first: a javadoc sentence that names a Minecraft class documents why the
+            // boundary exists, and a gate that fires on explanations teaches people to delete explanations.
+            def code = text.replaceAll(/(?s)\/\*.*?\*\//, ' ').replaceAll(/(?m)\/\/.*$/, ' ')
+            code.readLines().eachWithIndex { line, i ->
+                def trimmed = line.trim()
+                if (trimmed.startsWith('import ')) {
+                    def imported = trimmed.substring('import '.length()).replace('static ', '').trim()
+                    forbidden.each { pkg ->
+                        if (imported.startsWith(pkg + '.')) {
+                            problems << "${rel}:${i + 1}: forbidden import -> ${imported}"
+                        }
+                    }
+                } else {
+                    // Fully qualified uses (net.minecraft.world.level.Level.FIELD) bypass the import check.
+                    forbidden.each { pkg ->
+                        if (line.contains(pkg + '.')) {
+                            problems << "${rel}:${i + 1}: forbidden package reference -> ${pkg}"
+                        }
+                    }
+                }
+            }
+        }
+        if (!problems.isEmpty()) {
+            problems.unique().each { logger.error(it) }
+            throw new GradleException("coreBoundary found ${problems.unique().size()} problem(s)")
+        }
+        logger.lifecycle('coreBoundary: clean')
+    }
+}
+
+checkstyle {
+    toolVersion = '10.20.1'
+    configFile = file('../config/checkstyle/checkstyle-core.xml')
+    maxWarnings = Integer.MAX_VALUE
+}
+
+tasks.named('check') {
+    dependsOn 'coreBoundary'
+}

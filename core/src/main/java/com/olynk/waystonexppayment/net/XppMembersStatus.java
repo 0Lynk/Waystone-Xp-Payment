@@ -1,7 +1,5 @@
 package com.olynk.waystonexppayment.net;
 
-import javax.annotation.Nullable;
-
 /**
  * Reply status of {@link XppMembersPayload}, and the panel state it maps to.
  *
@@ -37,7 +35,6 @@ public final class XppMembersStatus {
     }
 
     /** Key of the sentence drawn in the row area, or {@code null} when the phase draws rows instead. */
-    @Nullable
     public static String messageKey(Phase phase) {
         return switch (phase) {
             case LOADING -> "access.members.loading";
@@ -51,7 +48,6 @@ public final class XppMembersStatus {
     }
 
     /** Key of the second line a phase adds under its sentence, or {@code null} when it adds none. */
-    @Nullable
     public static String secondLineKey(Phase phase) {
         return phase == Phase.TIMEOUT ? "access.members.retry" : null;
     }

@@ -10,3 +10,6 @@ plugins {
 }
 
 rootProject.name = 'waystone_xp_payment'
+
+// Shared logic module: no Minecraft, no loader, no integration. See docs/架构/多版本多加载器架构决策.md.
+include 'core'

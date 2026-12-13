@@ -3,8 +3,6 @@ package com.olynk.waystonexppayment.payment;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.jetbrains.annotations.Nullable;
-
 import com.olynk.waystonexppayment.fluid.XpRate;
 
 /**
@@ -70,7 +68,6 @@ public record PaymentChain(int costXp, List<Leg> legs, int xpFromPlayer, int mis
     }
 
     /** The share charged to one tank, or null when that tank is not part of this plan. */
-    @Nullable
     public Leg legOf(String label) {
         for (Leg leg : legs) {
             if (leg.label().equals(label)) {

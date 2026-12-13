@@ -1,7 +1,5 @@
 package com.olynk.waystonexppayment.client;
 
-import javax.annotation.Nullable;
-
 import com.olynk.waystonexppayment.fluid.XpRate;
 
 /**
@@ -19,11 +17,11 @@ import com.olynk.waystonexppayment.fluid.XpRate;
  * @param poolXp the XP the paying tank holds, or {@code null} when this client has no reading
  * @param rate the tank's rate, already defaulted: it only converts XP to mB, it never decides affordability
  */
-public record TankSnapshot(@Nullable Integer poolXp, XpRate rate) {
+public record TankSnapshot(Integer poolXp, XpRate rate) {
 
     private static final XpRate FALLBACK_RATE = XpRate.ofBucket(1000);
 
-    public static TankSnapshot reading(int poolXp, @Nullable XpRate rate) {
+    public static TankSnapshot reading(int poolXp, XpRate rate) {
         return new TankSnapshot(poolXp, rate == null ? FALLBACK_RATE : rate);
     }
 

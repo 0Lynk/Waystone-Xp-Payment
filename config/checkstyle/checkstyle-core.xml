@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+        "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!-- Checkstyle configuration for the core module. It is deliberately smaller than the root configuration:
+     the point of this file is the IllegalImport rule that keeps core free of Minecraft, of the loaders, of the
+     Waystones/FTB integrations and of Mixin. Style is already checked by the root build for the mod sources, so
+     duplicating the full rule set here would only create a second place to keep in sync.
+     IllegalImport was chosen over ImportControl because ImportControl's DTD rejects exact="false" on disallow,
+     which is what a package-prefix rule needs; IllegalImport matches package prefixes by definition and needs no
+     side file. The fully qualified uses that an import check cannot see are covered by :core:coreBoundary. -->
+<module name="Checker">
+    <property name="charset" value="UTF-8"/>
+    <property name="severity" value="error"/>
+    <property name="tabWidth" value="4"/>
+
+    <module name="LineLength">
+        <property name="max" value="120"/>
+        <property name="ignorePattern" value="^package.*|^import.*|a href|href|http://|https://|ftp://"/>
+    </module>
+
+    <module name="FileTabCharacter"/>
+
+    <module name="TreeWalker">
+        <module name="IllegalImport">
+            <property name="illegalPkgs" value="net.minecraft, net.neoforged, net.blay09, dev.ftb, org.spongepowered"/>
+        </module>
+        <module name="AvoidStarImport"/>
+        <module name="UnusedImports"/>
+        <module name="RedundantImport"/>
+        <module name="EmptyStatement"/>
+    </module>
+</module>

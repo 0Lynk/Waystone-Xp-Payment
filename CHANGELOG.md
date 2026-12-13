@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## 1.0.9 - 2026-12-13
+
+### 变更
+
+- 把 14 个纯逻辑类抽到独立子工程 `core`（包名不变，主工程 import 零改动），并把 12 个对应测试移入该模块；产物仍是单个 jar。
+- 新增平台边界门禁：`:core:coreBoundary` 与 `config/checkstyle/checkstyle-core.xml` 禁止 core 引用 `net.minecraft` / `net.neoforged` / `net.blay09` / `dev.ftb` / `org.spongepowered`。
+- 新增架构决策记录 `docs/架构/多版本多加载器架构决策.md`：采用 Waystones 的 `common + 每加载器薄壳` 结构、Stonecutter 版本矩阵、老线分支消费 core。
+
+### 说明
+
+- 无用户可见行为变化；测试总数 164 不变（根 75 + core 89）。
+- 本轮只验证编译、单测与 jar 内容，未启动客户端验证 core 作为工程依赖被加载（安排在阶段 1）。
 ## 1.0.8 - 2026-12-12
 
 - 付款改为三段式：源罐 → 目的罐 → 玩家经验；都补不足则拒绝传送且不消耗任何流体与经验。

@@ -1,0 +1,14 @@
+# brooks-lint 项目配置（docs/架构/代码库导览.md 同批引入）。
+# 只审源码：构建产物、运行目录、资料与工具目录不参与评分。
+version: 1
+strictness: balanced
+ignore:
+  - "**/build/**"
+  - "**/.gradle/**"
+  - "**/.mcdev/**"
+  - "**/run/**"
+  - "**/runs/**"
+  - "**/logs/**"
+  - "**/tools/**"
+  - "**/docs/**"
+  - "**/gradle/**"

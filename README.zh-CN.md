@@ -33,8 +33,8 @@
   <a href="https://github.com/0Lynk/Waystone-Xp-Payment/releases/latest">
     <img src="https://img.shields.io/github/v/release/0Lynk/Waystone-Xp-Payment?label=release" alt="最新版本">
   </a>
-  <img src="https://img.shields.io/badge/Minecraft-1.21.1-informational" alt="Minecraft 1.21.1">
-  <img src="https://img.shields.io/badge/NeoForge-21.1.x-informational" alt="NeoForge 21.1.x">
+  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%201.21.11-informational" alt="Minecraft 1.20.1、1.21.1 与 1.21.11">
+  <img src="https://img.shields.io/badge/Loaders-Forge%2047.x%20%7C%20NeoForge%2021.x-informational" alt="Forge 47.x 与 NeoForge 21.x">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
   </a>
@@ -84,16 +84,20 @@
 <!-- 支持的版本 -->
 ## 支持的版本
 
-| Minecraft | Waystone XP Payment | 支持状态 |
-|-----------|---------------------|----------|
-| 1.21.1    | 1.0.x               | ✅       |
-| 1.20.x    | —                   | ❌       |
-| 其他版本  | —                   | ❌       |
+| Minecraft | 加载器           | Waystone XP Payment | 支持状态 |
+|-----------|------------------|---------------------|----------|
+| 1.20.1    | Forge 47.x       | 1.0.x               | ✅       |
+| 1.21.1    | NeoForge 21.1.x  | 1.0.x               | ✅       |
+| 1.21.11   | NeoForge 21.11.x | 1.0.x               | ✅       |
+| 26.2      | NeoForge 26.2.x  | —                   | ❌（移植进行中） |
+| 其他版本  | —                | —                   | ❌       |
 
-- ✅ 表示该版本在支持范围内，是当前活跃版本，将收到全部修复与新功能。
-- ❌ 表示该版本不受支持，没有对应的构建产物。
+- ✅ 表示该版本线受当前多版本分支支持，构建与单元测试通过。
+- ❌ 表示尚不支持，没有可用构建产物。
 
-本模组面向 NeoForge **21.1.x** 与 Waystones **21.1.45 及以上**，构建与测试使用的是 21.1.45。
+本模组在 1.20.1 上面向 Forge **47.x**（47.2 及以上，构建使用 47.4.0），在 1.21.1 / 1.21.11 上面向 NeoForge
+**21.1.x / 21.11.x**，对应的 Waystones 最低版本为 **14.1.0 / 21.1.45 / 21.11.9**（构建使用 14.1.21+1.20.1、
+21.1.46+1.21.1 与 21.11.9）。
 
 <!-- 快速开始 -->
 ## 快速开始
@@ -116,7 +120,7 @@
 
 ### 服务器管理员
 
-储罐中的内容只保存一份，位于 `world/data/waystone_xp_payment_ledger.dat`，同时写入一份 `_mirror.dat` 副本。付款扣除的就是这个文件，因此请把它与世界一起备份：储罐中的流体只存在于这里，单独复制区域文件无法带走它。
+储罐内容由 `world/data/waystone_xp_payment_ledger.dat` 中的账本持有，同时写入一份 `_mirror.dat` 恢复副本。付款扣除与读档都以账本为准，因此请把它与世界一起备份。自 1.0.3 起，方块实体的存档标签也携带一份 `Fluid` 镜像，供 `/data` 查看以及从旧存档迁移；但这份副本不具权威性，读档时账本行优先，修改或复制方块标签不会改变实际扣费。
 
 `config/waystone_xp_payment-common.toml`：
 
@@ -181,9 +185,9 @@ ServerEvents.recipes(event => {
 3. 若目的地储罐仍不足以支付不足部分，则由玩家自己的经验值支付剩余的不足部分；
 4. 若依然不足，传送将被取消，且不会产生任何经验值与流体的消耗。
 
-当储罐无法支付本次传送所需的费用时，传送石碑的传送界面中，目的地条目将不可用；工具提示会说明储罐已有的储量可覆盖的经验值，以及本次传送总共所需要的经验值。当玩家点击传送石碑的传送目标时，服务端将重新校验全部数据，因此过期的数值不会响应，也不会扣除经验值与流体。
+当所有可用储罐加上玩家自身经验仍不足以支付本次传送费用时，传送界面中的目的地条目会提前置灰；工具提示会说明储罐可覆盖的经验值，以及本次传送需要的经验值。点击传送时服务端会重新校验全部数据，因此过期的读数最多导致本次传送被拒绝，不会造成错误扣费。
 
-如果出发地的储罐是空的或者不存在，模组将转而查询目的地传送石碑下方的储罐。这正是 `remoteDestinationPayments` 的用途：玩家站在出发地时，目的地区块通常尚未加载。回答该问题不需要加载任何区块，因为服务端维护着一份账本，每个储罐位置占一行，目的地储罐可以按其最后一次记录的内容被报价与扣费。
+若出发地储罐为空或不足以支付全部费用，目的地储罐将支付不足部分——但仅在 `remoteDestinationPayments` 开启时如此。玩家站在出发地时目的地区块通常尚未加载，模组不会为报价而加载它：服务端账本为每个储罐位置保留一行，目的地储罐按最后一次记录的内容报价并扣费。关闭该设置后，目的地储罐完全不参与付款，只能由出发地储罐与玩家经验承担。
 
 玩家在界面中看到的报价与实际扣除的金额来自同一份服务端数据。界面打开期间，这些数值通过订阅推送更新：被管道抽走的储罐将在一秒内使其条目不可用；在玩家背后被灌满的储罐将重新使该条目可用，不需要重新打开界面。
 
@@ -215,7 +219,7 @@ ServerEvents.recipes(event => {
 <!-- 兼容性 -->
 ## 兼容性
 
-- 储罐暴露 NeoForge 标准的 `Capabilities.FluidHandler.BLOCK`，因此任何科技模组（Create、Mekanism、Thermal 等）的管道与储罐都可以向它灌液，不需要逐个模组适配。
+- 储罐按所在版本线暴露标准的方块流体处理器能力：1.20.1 Forge 为 `ForgeCapabilities.FLUID_HANDLER`，1.21.1 NeoForge 为 `Capabilities.FluidHandler.BLOCK`，1.21.11 NeoForge 为 `Capabilities.Fluid.BLOCK`（转移 API）。因此任何科技模组（Create、Mekanism、Thermal 等）的管道与储罐都可以向它灌液，不需要逐个模组适配。
 - 储罐同一时间只盛装一种流体；未被声明为经验流体的流体将被拒绝。
 - 声明了发光等级的流体将照亮储罐周围的区域；没有声明发光等级的流体不发光。
 - 经验**等级**要求（Waystones `warpRequirements` 中的 `ExperienceLevelRequirement`）不在储罐的覆盖范围内，仍由玩家自行支付。Waystones 的默认配置只使用经验点数，不使用经验等级。
@@ -224,10 +228,11 @@ ServerEvents.recipes(event => {
 ## 从源码构建
 
 ```bash
-./gradlew build        # jar 产物在 build/libs
-./gradlew test         # 只运行单元测试
-./gradlew runServer    # 开发服务端冒烟测试（需要 run/ 下有 eula.txt）
-./gradlew runClient
+# 构建其他受支持版本线时，把 1.21.1 换成 1.20.1 或 1.21.11。
+./gradlew :1.21.1:build             # jar 产物在 versions/1.21.1/build/libs
+./gradlew :core:test :1.21.1:test   # 只运行单元测试
+./gradlew :1.21.1:runServer         # 开发服务端冒烟测试（需要 run/ 下有 eula.txt）
+./gradlew :1.21.1:runClient
 ```
 
 构建对离线环境友好：`GRADLE_USER_HOME` 可以指向预先准备好的缓存目录，`--offline` 可用。
@@ -240,7 +245,7 @@ ServerEvents.recipes(event => {
 提交 pull request 之前，请先完成以下几件事：
 
 1. 如果改动大于修正错别字，请先开 issue，让方案先达成一致。
-2. 运行 `./gradlew build`，必须通过，包括其中的单元测试。
+2. 对你改动的每条版本线运行 `./gradlew :<minecraft>:build`（例如 `./gradlew :1.21.1:build`），必须通过，包括其中的单元测试。
 3. 保持改动自洽：一个分支、一个 pull request、一篇 `docs/变更记录/`。
 4. 不要直接提交到 `main`。
 
@@ -253,7 +258,7 @@ ServerEvents.recipes(event => {
 
 **分工。** 仓库所有者作出全部设计与验收决策。AI 编码代理（DeepSeek Harness）负责编写代码、文档与提交信息。任何内容都要经所有者审阅后才会合并。
 
-**代码质量约束。** 一次改动在合并之前必须通过四道门：编译、单元测试（当前为 26 个套件、164 个测试，其中包含上面提到的两个守卫）、在开发服务端上执行的 RCON 冒烟测试，以及在真实整合包中的试玩。任何一道门失败都会拒绝合并；在本项目中，「先合并、以后再修」不是一个选项。
+**代码质量约束。** 一次改动在合并之前必须通过四道门：编译、单元测试（1.21.1/1.21.11 为 23 个套件、138 个测试，1.20.1 为 132 个测试，其中包含上面提到的两个守卫）、在开发服务端上执行的 RCON 冒烟测试，以及在真实整合包中的试玩。任何一道门失败都会拒绝合并；在本项目中，「先合并、以后再修」不是一个选项。
 
 **项目管理纪律。** 提交是原子化的，并使用约定前缀；文档与它所描述的代码在同一次改动中更新。设计与验收始终由人决定：AI 负责实现，每一处改动在落地前都由人审阅。
 

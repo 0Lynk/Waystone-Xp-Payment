@@ -1,0 +1,49 @@
+# Legacy Forge (1.20.1) metadata. The NeoForge 1.21+ line uses META-INF/neoforge.mods.toml instead;
+# the build picks one by the target node and excludes the other from the jar.
+modLoader = "javafml"
+loaderVersion = "${loader_version_range}"
+license = "${mod_license}"
+issueTrackerURL = "https://github.com/0Lynk/Waystone-Xp-Payment/issues"
+
+[[mods]]
+modId = "${mod_id}"
+version = "${mod_version}"
+displayName = "${mod_name}"
+authors = "${mod_authors}"
+description = "${mod_description}"
+logoFile = "waystone_xp_payment.png"
+
+[[dependencies.${mod_id}]]
+    modId = "forge"
+    mandatory = true
+    versionRange = "${forge_version_range}"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.${mod_id}]]
+    modId = "minecraft"
+    mandatory = true
+    versionRange = "${minecraft_version_range}"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.${mod_id}]]
+    modId = "waystones"
+    mandatory = true
+    versionRange = "${waystones_version_range}"
+    ordering = "AFTER"
+    side = "BOTH"
+
+[[dependencies.${mod_id}]]
+    modId = "ftbteams"
+    mandatory = false
+    versionRange = "${ftbteams_version_range}"
+    ordering = "AFTER"
+    side = "BOTH"
+
+[[dependencies.${mod_id}]]
+    modId = "kubejs"
+    mandatory = false
+    versionRange = "${kubejs_version_range}"
+    ordering = "AFTER"
+    side = "BOTH"

@@ -11,8 +11,10 @@ import com.olynk.waystonexppayment.command.XppCommands;
 import com.olynk.waystonexppayment.fluid.FluidDeclaration;
 import com.olynk.waystonexppayment.fluid.FluidRates;
 import com.olynk.waystonexppayment.recipe.XpFluidRecipe;
+//? if !legacy {
 //? if <1.21.11 {
 import com.olynk.waystonexppayment.registry.XppRegistry;
+//?}
 //?}
 
 import net.minecraft.resources.ResourceLocation;
@@ -20,11 +22,20 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+//? if !legacy {
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.neoforged.bus.api.SubscribeEvent;
+//?}
+//? if legacy {
+import net.minecraftforge.event.OnDatapackSyncEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+//?} else {
+/*import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
+*///?}
 
 /**
  * Game-bus wiring: datapack-declared fluid rates, and the {@code /xpp} command.
@@ -58,11 +69,21 @@ public final class XppGameEvents {
         Map<String, Integer> packOrder = packOrder(server);
         List<FluidDeclaration> declarations = new ArrayList<>();
         //? if <1.21.11 {
-        for (RecipeHolder<XpFluidRecipe> holder : server.getRecipeManager()
+        //? if legacy {
+        // 1.20.1 keeps recipes in a map keyed by id and Recipe#getId is usually null, so the map key is the id.
+        for (ResourceLocation id : server.getRecipeManager().getRecipeIds().toList()) {
+            server.getRecipeManager().byKey(id)
+                    .filter(XpFluidRecipe.class::isInstance)
+                    .map(XpFluidRecipe.class::cast)
+                    .ifPresent(recipe -> declarations.add(toDeclaration(recipe, id, resources, packOrder)));
+        }
+        //?} else {
+        /*for (RecipeHolder<XpFluidRecipe> holder : server.getRecipeManager()
                 .getAllRecipesFor(XppRegistry.XP_FLUID_RECIPE_TYPE.get())) {
             ResourceLocation id = holder.id();
             declarations.add(toDeclaration(holder.value(), id, resources, packOrder));
         }
+        *///?}
         //?} else {
         /*for (RecipeHolder<?> holder : server.getRecipeManager().getRecipes()) {
             if (holder.value() instanceof XpFluidRecipe recipe) {

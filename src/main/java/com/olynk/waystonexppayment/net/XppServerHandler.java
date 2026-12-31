@@ -15,7 +15,9 @@ import com.olynk.waystonexppayment.block.entity.XpPaymentTankBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+//? if !legacy {
 import net.neoforged.neoforge.network.handling.IPayloadContext;
+//?}
 
 /**
  * Server side of the tank screen.
@@ -32,30 +34,40 @@ public final class XppServerHandler {
     private XppServerHandler() {
     }
 
+    //? if !legacy {
+    /** NeoForge entry point: hops onto the server thread, then delegates to the transport-neutral handler. */
     public static void handle(XppAccessPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player)) {
-                return;
+            if (context.player() instanceof ServerPlayer player) {
+                handle(payload, player);
             }
-            BlockPos pos = payload.pos();
-            if (!(player.serverLevel().getBlockEntity(pos) instanceof XpPaymentTankBlockEntity tank)) {
-                return;
-            }
-            // Decided before anything else, and answered with a snapshot either way, so a refused client still
-            // ends up with the truth on screen instead of whatever it had optimistically drawn. Who may edit is
-            // canEditOrOp's rule, the same call the screen makes, so the two sides cannot disagree about it.
-            boolean permitted = tank.canEditOrOp(player);
-            if (payload.action() == XppAccessPayload.Action.REQUEST_MEMBERS) {
-                answerMembers(tank, player, payload, permitted);
-                return;
-            }
-            if (!permitted) {
-                deny(tank, player, payload, "not the owner or in the owner's team");
-                return;
-            }
-            apply(tank, player, payload);
-            XppStatePayload.sendTo(player, pos, tank, TeamResolvers.get().teamsOf(player));
         });
+    }
+    //?}
+
+    /**
+     * Applies one access request. The caller has already resolved the sender and the server thread; the legacy
+     * branch calls this directly from its channel handler.
+     */
+    public static void handle(XppAccessPayload payload, ServerPlayer player) {
+        BlockPos pos = payload.pos();
+        if (!(player.serverLevel().getBlockEntity(pos) instanceof XpPaymentTankBlockEntity tank)) {
+            return;
+        }
+        // Decided before anything else, and answered with a snapshot either way, so a refused client still
+        // ends up with the truth on screen instead of whatever it had optimistically drawn. Who may edit is
+        // canEditOrOp's rule, the same call the screen makes, so the two sides cannot disagree about it.
+        boolean permitted = tank.canEditOrOp(player);
+        if (payload.action() == XppAccessPayload.Action.REQUEST_MEMBERS) {
+            answerMembers(tank, player, payload, permitted);
+            return;
+        }
+        if (!permitted) {
+            deny(tank, player, payload, "not the owner or in the owner's team");
+            return;
+        }
+        apply(tank, player, payload);
+        XppStatePayload.sendTo(player, pos, tank, TeamResolvers.get().teamsOf(player));
     }
 
     /**
@@ -66,12 +78,20 @@ public final class XppServerHandler {
      * to draw from is answered as "not yours" instead of quoted, so a right-click on a waystone cannot be used to
      * read the owner's stock.
      */
+    //? if !legacy {
+    /** NeoForge entry point for the watch list request. */
     public static void handleSubscribe(XppTankSubscribePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
-                TankPushService.subscribe(player, payload);
+                handleSubscribe(payload, player);
             }
         });
+    }
+    //?}
+
+    /** Registers or replaces one client's watch list; caller has resolved the sender and the server thread. */
+    public static void handleSubscribe(XppTankSubscribePayload payload, ServerPlayer player) {
+        TankPushService.subscribe(player, payload);
     }
 
     /**

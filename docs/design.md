@@ -129,11 +129,12 @@ final class FluidPaymentRequirement implements WarpRequirement {
     @Override public boolean isEmpty();
 }
 ```
-- `canAfford` = `residual.canAfford(player) && split.affordable()`；`split` 由
-  `PaymentSplit.compute(costXp, tankMb, mbPerXp, playerXp)` 得出（纯函数，可单测）。
-- `consume` = 按 split 扣 `tank.drain(fluidUsed)` + `player.giveExperiencePoints(-xpFromPlayer)`，
+- `canAfford` = `residual.canAfford(player) && chain.affordable()`；`chain` 由
+  `PaymentChain.plan(costXp, sources, playerXp)` 得出（纯函数，可单测；按顺序先扣各罐、再扣玩家，
+  每段用自身流体的 rate 折算）。
+- `consume` = 按 chain 的每段 `Leg` 依次 `drain` 对应罐 + `player.giveExperiencePoints(-xpFromPlayer)`，
   然后 `residual.consume(player)`。
-- `rollback` = 反向：`tank.fill(...)` + `player.giveExperiencePoints(+xpFromPlayer)` + `residual.rollback(player)`。
+- `rollback` = 反向：各段 `fill` 回对应罐 + `player.giveExperiencePoints(+xpFromPlayer)` + `residual.rollback(player)`。
 - ⚠ 罐内流体可能是多种流体（不同 rate）：split 计算以**罐内可读经验总量**
   `sum(rate(f) * mb(f))` 的形式先折成"可提供的 XP"，扣减时按流体逐个 drain（§6.4）。
 
@@ -219,7 +220,7 @@ src/main/java/com/olynk/waystonexppayment/
   block/entity/XpPaymentTankBlockEntity.java   FluidTank + AccessList + NBT + MenuProvider + getFluidHandler(Direction)
   fluid/FluidRates.java                配方/配置装载与查询（ServerAboutToStart + RecipeManager reload 重建）
   payment/XpRequirementScanner.java    递归提取经验花费（含 residual 剔除）
-  payment/PaymentSplit.java            record + compute(costXp, tankXp, playerXp) 纯函数
+  payment/PaymentChain.java            record + plan(costXp, sources, playerXp) 纯函数（多罐有序分摊，每段按自身 rate）
   payment/FluidPaymentRequirement.java WarpRequirement 实现
   auth/AccessMode.java, auth/AccessList.java, auth/TeamResolver.java,
   auth/NoTeamResolver.java, auth/FtbTeamsResolver.java
@@ -232,7 +233,7 @@ src/main/resources/
   META-INF/neoforge.mods.toml          modId/version/依赖（waystones 必选，ftbteams/kubejs 可选）
   assets/waystone_xp_payment/{blockstates,models,textures,lang/en_us.json,lang/zh_cn.json}
   data/waystone_xp_payment/{recipe/*.json, loot_table/*.json, tags/*}
-src/test/java/com/olynk/waystonexppayment/  PaymentSplitTest, FluidRatesTest, XpRequirementScannerTest
+src/test/java/com/olynk/waystonexppayment/  PaymentChainTest, FluidRatesTest, XpRequirementScannerTest
 ```
 
 ---
@@ -267,7 +268,7 @@ src/test/java/com/olynk/waystonexppayment/  PaymentSplitTest, FluidRatesTest, Xp
 ## 10. 验证计划
 | 阶段 | 手段 | 通过判据 |
 |---|---|---|
-| V1 纯函数单测 | JUnit 5：`PaymentSplit`（全罐够/部分够/都不够/rate>1 余数/cost=0/边界）+ `FluidRates` 优先级 + `XpRequirementScanner` 需求树提取 | `./gradlew test` 全绿；关键分支覆盖 |
+| V1 纯函数单测 | JUnit 5：`PaymentChain`（全罐够/部分够/都不够/多罐按序/rate>1 余数/cost=0/边界）+ `FluidRates` 优先级 + `XpRequirementScanner` 需求树提取 | `./gradlew test` 全绿；关键分支覆盖 |
 | V2 编译与打包 | `./gradlew build` | `BUILD SUCCESSFUL` + 产出 jar |
 | V3 服务端冒烟 | `./gradlew runServer`（`eula=true`，`--nogui`，日志断言后自动停服） | 日志：模组加载成功、无我们模组的 ERROR/Exception、服务器正常停服 |
 | V4 设备链路（能力/储罐/持久化） | 可行时用 NeoForge GameTest；否则 `/xpp info` + 桶交互 + 重启验证 NBT | 注液→容量正确→重载后仍在→非目标流体被拒 |

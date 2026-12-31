@@ -8,8 +8,8 @@ import com.olynk.waystonexppayment.fluid.XpRate;
 /**
  * Who pays what, in order: every tank in the list first, then the player.
  *
- * <p>WHY a chain instead of the two-source arithmetic {@link PoolQuote} does: a teleport can be covered by two
- * tanks that each hold less than the fare, and the source tank has to be tried before the destination one. Adding
+ * <p>WHY a chain instead of summing the pools first (the old single-quote arithmetic): a teleport can be covered by
+ * two tanks that each hold less than the fare, and the source tank has to be tried before the destination one. Adding
  * the pools up first would be wrong whenever the two tanks hold different fluids, because a bucket of one is worth
  * a different number of XPs than a bucket of the other; each leg therefore converts only its own share with the rate
  * of the fluid that leg drains.

@@ -3,7 +3,11 @@ package com.olynk.waystonexppayment.fluid;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
-import net.neoforged.neoforge.fluids.FluidStack;
+//? if legacy {
+import net.minecraftforge.fluids.FluidStack;
+//?} else {
+/*import net.neoforged.neoforge.fluids.FluidStack;
+*///?}
 
 /**
  * The one place that decides what "the same fluid" means across its still and flowing forms.
@@ -46,7 +50,13 @@ public final class FluidIds {
             return stack;
         }
         FluidStack restamped = new FluidStack(still, stack.getAmount());
-        restamped.applyComponents(stack.getComponentsPatch());
+        //? if legacy {
+        if (stack.hasTag()) {
+            restamped.setTag(stack.getTag().copy());
+        }
+        //?} else {
+        /*restamped.applyComponents(stack.getComponentsPatch());
+        *///?}
         return restamped;
     }
 

@@ -64,7 +64,7 @@ class TankLedgerTest {
         assertTrue(second > first);
         List<TankLedger.Change> changes = ledger.takeChanges();
         assertEquals(1, changes.size());
-        assertEquals(1200, changes.getFirst().row().amountMb());
+        assertEquals(1200, changes.get(0).row().amountMb());
         assertTrue(ledger.takeChanges().isEmpty(), "changes are handed out once");
     }
 
@@ -119,7 +119,7 @@ class TankLedgerTest {
         assertNull(ledger.get(OVERWORLD, TANK));
         List<TankLedger.Change> changes = ledger.takeChanges();
         assertEquals(1, changes.size());
-        assertNull(changes.getFirst().row(), "a removal is a change carrying no row");
+        assertNull(changes.get(0).row(), "a removal is a change carrying no row");
     }
 
     @Test

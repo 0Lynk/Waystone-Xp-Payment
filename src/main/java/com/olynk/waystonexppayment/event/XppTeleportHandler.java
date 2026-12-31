@@ -13,37 +13,130 @@ import com.olynk.waystonexppayment.data.TankLedger;
 import com.olynk.waystonexppayment.fluid.FluidRates;
 import com.olynk.waystonexppayment.fluid.XpRate;
 import com.olynk.waystonexppayment.net.TankPaymentAccess;
-import com.olynk.waystonexppayment.payment.FluidPaymentRequirement;
 import com.olynk.waystonexppayment.payment.TankPlacement;
+//? if legacy {
+import com.olynk.waystonexppayment.payment.LegacyTeleportPayments;
+
+import net.blay09.mods.waystones.api.IWaystone;
+import net.blay09.mods.waystones.api.IWaystoneTeleportContext;
+import net.blay09.mods.waystones.api.WaystoneTeleportEvent;
+//?} else {
+/*import com.olynk.waystonexppayment.payment.FluidPaymentRequirement;
 import com.olynk.waystonexppayment.payment.XpRequirementScanner;
 
 import net.blay09.mods.waystones.api.Waystone;
 import net.blay09.mods.waystones.api.WaystoneTeleportContext;
 import net.blay09.mods.waystones.api.event.WaystoneTeleportEvent;
 import net.blay09.mods.waystones.api.requirement.WarpRequirement;
+*///?}
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Replaces the XP part of a teleport's requirements when either end of the trip has a payment tank directly
- * below it: the source waystone's tank first, then the destination waystone's.
+ * Replaces the XP part of a teleport's cost when either end of the trip has a payment tank directly below it: the
+ * source waystone's tank first, then the destination waystone's.
  *
  * <p>The paying tank is looked up in the loaded world when its chunk is here, and otherwise in
  * {@link TankLedger}, which every tank writes on every change. That is what lets a destination in a chunk nobody
  * has visited pay: no chunk is loaded to find it, and no chunk has to be loaded to charge it, so the click never
  * turns into terrain generation - nor into a requirement that "does not apply" because its tank could not be read.
  *
- * <p>Timing: Waystones fires {@link WaystoneTeleportEvent.Pre} from {@code WaystoneTeleportManager} after the
- * requirement tree has been resolved (config modifiers included) and before it validates/consumes it, which
- * is exactly where the real cost can be read and swapped for a fluid payment.
+ * <p>Timing differs by Waystones line: on the modern line the Pre event carries the requirement tree and the real
+ * XP-point cost is swapped for a fluid payment there; on 1.20.1 (Waystones 14) the cost is an experience-level price
+ * on the event, so {@link LegacyTeleportPayments} quotes it at Pre and charges the recorded plan at Post.
  */
 public final class XppTeleportHandler {
 
     private XppTeleportHandler() {
     }
 
+//? if legacy {
     public static void onTeleportPre(WaystoneTeleportEvent.Pre event) {
+        IWaystoneTeleportContext context = event.getContext();
+        if (!(context.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (XppSettings.current().skipPaymentInCreative() && player.getAbilities().instabuild) {
+            return;
+        }
+        int levels = event.getXpCost();
+        if (levels <= 0) {
+            return;
+        }
+        int cost = LegacyTeleportPayments.pointsForLevels(levels, player.experienceLevel);
+        if (cost <= 0) {
+            return;
+        }
+
+        // The tanks can hang under either end of the trip: below the waystone the player travels from, or below the
+        // destination waystone. Both may pay, in that order, and the player's own XP covers whatever is left.
+        List<LegacyTeleportPayments.Payer> payers = new ArrayList<>(2);
+        Payer source = payerAt(context.getFromWaystone(), player, "source");
+        if (source != null) {
+            payers.add(new LegacyTeleportPayments.Payer(source.level(), source.pos(), source.kind()));
+            WaystoneXpPaymentMod.LOGGER.info("Source tank at {}: {} (cost {} XP, pool {} XP)",
+                    source.pos().toShortString(), source.contents(), cost, source.poolXp());
+        }
+        if (XppSettings.current().remoteDestinationPayments()) {
+            Payer destination = payerAt(context.getTargetWaystone(), player, "destination");
+            if (destination != null) {
+                payers.add(new LegacyTeleportPayments.Payer(destination.level(), destination.pos(),
+                        destination.kind()));
+                WaystoneXpPaymentMod.LOGGER.info("Destination tank at {}: {} (cost {} XP, pool {} XP)",
+                        destination.pos().toShortString(), destination.contents(), cost, destination.poolXp());
+            }
+        }
+        if (payers.isEmpty()) {
+            return;
+        }
+        if (!LegacyTeleportPayments.prepare(player, context, payers, cost)) {
+            // Leaving the level price in place lets Waystones refuse the trip with its own NotEnoughXp result.
+            return;
+        }
+        event.setXpCost(0);
+    }
+
+    /**
+     * Whether the destination tank alone could cover the inventory button's level price for this player.
+     *
+     * <p>WHY only the destination: the inventory button has no source waystone, and the server-side check in
+     * {@code PlayerWaystoneManager#canUseInventoryButton} runs before Pre, so it has to answer the same question the
+     * Pre handler will ask a moment later. The remote-destination config gates it exactly as it gates Pre.
+     */
+    public static boolean canAfford(ServerPlayer player, @Nullable IWaystone target, int xpLevelCost) {
+        if (target == null || !XppSettings.current().remoteDestinationPayments()) {
+            return false;
+        }
+        if (XppSettings.current().skipPaymentInCreative() && player.getAbilities().instabuild) {
+            return true;
+        }
+        Payer destination = payerAt(target, player, "destination");
+        if (destination == null) {
+            return false;
+        }
+        int cost = LegacyTeleportPayments.pointsForLevels(xpLevelCost, player.experienceLevel);
+        if (cost <= 0) {
+            return true;
+        }
+        return LegacyTeleportPayments.canAfford(player,
+                List.of(new LegacyTeleportPayments.Payer(destination.level(), destination.pos(), destination.kind())),
+                cost);
+    }
+
+    public static void onTeleportPost(WaystoneTeleportEvent.Post event) {
+        IWaystoneTeleportContext context = event.getContext();
+        if (!(context.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (event.getTeleportedEntities().isEmpty()) {
+            LegacyTeleportPayments.forget(player.getUUID());
+            return;
+        }
+        LegacyTeleportPayments.settle(player, context);
+    }
+//?} else {
+    /*public static void onTeleportPre(WaystoneTeleportEvent.Pre event) {
         WaystoneTeleportContext context = event.getContext();
         if (!(context.getEntity() instanceof ServerPlayer player)) {
             return;
@@ -88,10 +181,16 @@ public final class XppTeleportHandler {
         WarpRequirement residual = XpRequirementScanner.withoutXpCost(current);
         event.setRequirements(new FluidPaymentRequirement(residual, payers, cost));
     }
+*///?}
 
     /** The paying tank below a waystone, or {@code null} when there is none the player may use. */
+//? if legacy {
     @Nullable
+    private static Payer payerAt(@Nullable IWaystone waystone, ServerPlayer player, String kind) {
+//?} else {
+    /*@Nullable
     private static Payer payerAt(@Nullable Waystone waystone, ServerPlayer player, String kind) {
+*///?}
         if (waystone == null) {
             return null;
         }

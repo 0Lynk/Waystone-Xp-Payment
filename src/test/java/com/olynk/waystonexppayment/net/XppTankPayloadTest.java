@@ -1,5 +1,6 @@
 package com.olynk.waystonexppayment.net;
 
+//? if !legacy {
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -100,3 +101,4 @@ class XppTankPayloadTest {
         assertEquals(XppTankSyncPayload.MAX_ENTRIES, XppTankSyncPayload.of(SYNC_ID, tooMany).entries().size());
     }
 }
+//?}

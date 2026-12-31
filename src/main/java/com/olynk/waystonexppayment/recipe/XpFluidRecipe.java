@@ -4,7 +4,14 @@ import com.olynk.waystonexppayment.fluid.FluidDeclaration;
 import com.olynk.waystonexppayment.fluid.XpRate;
 import com.olynk.waystonexppayment.registry.XppRegistry;
 
-import net.minecraft.core.HolderLookup;
+import javax.annotation.Nullable;
+
+//? if legacy {
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.world.SimpleContainer;
+//?} else {
+/*import net.minecraft.core.HolderLookup;
+*///?}
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
@@ -13,7 +20,9 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeBookCategories;
 import net.minecraft.world.item.crafting.RecipeBookCategory;
 *///?}
+//? if !legacy {
 import net.minecraft.world.item.crafting.RecipeInput;
+//?}
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
@@ -31,12 +40,33 @@ import net.minecraft.world.level.Level;
  * { "type": "waystone_xp_payment:xp_fluid", "fluid": "some_mod:thin_xp", "xp_per_bucket": 0 }
  * </pre>
  */
-public class XpFluidRecipe implements Recipe<RecipeInput> {
+public class XpFluidRecipe
+        //? if legacy {
+        implements Recipe<SimpleContainer>
+        //?} else {
+        /*implements Recipe<RecipeInput>
+        *///?}
+{
 
+    // 1.20.1's RecipeManager keys recipes by the id passed to the serializer; Recipe#getId is abstract there.
+    @Nullable
+    private final ResourceLocation id;
     private final ResourceLocation fluid;
     private final double xpPerBucket;
 
+    //? if legacy {
     public XpFluidRecipe(ResourceLocation fluid, double xpPerBucket) {
+        this(null, fluid, xpPerBucket);
+    }
+
+    public XpFluidRecipe(@Nullable ResourceLocation id, ResourceLocation fluid, double xpPerBucket) {
+        this.id = id;
+        this.fluid = fluid;
+        this.xpPerBucket = xpPerBucket;
+        validate(fluid, xpPerBucket);
+    }
+
+    private static void validate(ResourceLocation fluid, double xpPerBucket) {
         if (xpPerBucket < 0) {
             throw new IllegalArgumentException("xp_per_bucket must not be negative, was " + xpPerBucket);
         }
@@ -44,9 +74,26 @@ public class XpFluidRecipe implements Recipe<RecipeInput> {
         if (xpPerBucket > 0) {
             XpRate.parse(xpPerBucket);
         }
+    }
+
+    @Override
+    public ResourceLocation getId() {
+        return id == null ? new ResourceLocation("waystone_xp_payment", "xp_fluid") : id;
+    }
+    //?} else {
+    /*public XpFluidRecipe(ResourceLocation fluid, double xpPerBucket) {
+        if (xpPerBucket < 0) {
+            throw new IllegalArgumentException("xp_per_bucket must not be negative, was " + xpPerBucket);
+        }
+        // Validating here (not at use time) turns a bad datapack into a load error instead of a surprise at teleport.
+        if (xpPerBucket > 0) {
+            XpRate.parse(xpPerBucket);
+        }
+        this.id = null;
         this.fluid = fluid;
         this.xpPerBucket = xpPerBucket;
     }
+    *///?}
 
     public ResourceLocation fluid() {
         return fluid;
@@ -73,7 +120,18 @@ public class XpFluidRecipe implements Recipe<RecipeInput> {
 
     // A registration entry, never a craftable recipe.
 
+    //? if legacy {
     @Override
+    public boolean matches(SimpleContainer input, Level level) {
+        return false;
+    }
+
+    @Override
+    public ItemStack assemble(SimpleContainer input, RegistryAccess registries) {
+        return ItemStack.EMPTY;
+    }
+    //?} else {
+    /*@Override
     public boolean matches(RecipeInput input, Level level) {
         return false;
     }
@@ -82,6 +140,7 @@ public class XpFluidRecipe implements Recipe<RecipeInput> {
     public ItemStack assemble(RecipeInput input, HolderLookup.Provider registries) {
         return ItemStack.EMPTY;
     }
+    *///?}
 
 //? if <1.21.11 {
     @Override
@@ -89,10 +148,17 @@ public class XpFluidRecipe implements Recipe<RecipeInput> {
         return false;
     }
 
+    //? if legacy {
     @Override
+    public ItemStack getResultItem(RegistryAccess registries) {
+        return ItemStack.EMPTY;
+    }
+    //?} else {
+    /*@Override
     public ItemStack getResultItem(HolderLookup.Provider registries) {
         return ItemStack.EMPTY;
     }
+    *///?}
 //?}
 
     @Override

@@ -1,6 +1,5 @@
 package com.olynk.waystonexppayment.block;
 
-import com.mojang.serialization.MapCodec;
 import com.olynk.waystonexppayment.auth.TeamResolvers;
 import com.olynk.waystonexppayment.block.entity.XpPaymentTankBlockEntity;
 import com.olynk.waystonexppayment.config.XppSettings;
@@ -14,7 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-//? if <1.21.11 {
+//? if !legacy && <1.21.11 {
 import net.minecraft.world.ItemInteractionResult;
 //?}
 import net.minecraft.world.SimpleMenuProvider;
@@ -32,7 +31,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
+//? if legacy {
+import net.minecraftforge.fluids.FluidUtil;
+//?} else {
+/*import com.mojang.serialization.MapCodec;
 import net.neoforged.neoforge.fluids.FluidUtil;
+*///?}
 
 /**
  * The payment tank block. Stores the shared experience-fluid pool that pays for Waystones teleports of the
@@ -40,7 +44,9 @@ import net.neoforged.neoforge.fluids.FluidUtil;
  */
 public class XpPaymentTankBlock extends BaseEntityBlock {
 
+//? if !legacy {
     public static final MapCodec<XpPaymentTankBlock> CODEC = simpleCodec(XpPaymentTankBlock::new);
+//?}
 
     public XpPaymentTankBlock(Properties properties) {
         super(properties);
@@ -71,13 +77,15 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
     }
 *///?}
 
+//? if !legacy {
     @Override
     protected MapCodec<? extends BaseEntityBlock> codec() {
         return CODEC;
     }
+//?}
 
     @Override
-    protected RenderShape getRenderShape(BlockState state) {
+    public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
     }
 
@@ -97,9 +105,15 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
         if (level instanceof Level checked && !checked.isLoaded(pos)) {
             return 0;
         }
+        //? if legacy {
+        return level.getBlockEntity(pos) instanceof XpPaymentTankBlockEntity tank
+                ? tank.getTank().getFluid().getFluid().getFluidType().getLightLevel(tank.getTank().getFluid())
+                : 0;
+        //?} else {
         return level.getBlockEntity(pos) instanceof XpPaymentTankBlockEntity tank
                 ? tank.getTank().getFluid().getFluidType().getLightLevel()
                 : 0;
+        //?}
     }
 
     @Override
@@ -123,7 +137,72 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
         }
     }
 
+//? if legacy {
     @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
+                                 BlockHitResult hitResult) {
+        ItemStack stack = player.getItemInHand(hand);
+        // A block in hand is placed on top of the tank, never used to open the screen. Vanilla would do that by
+        // itself if the model were a plain cube; here the recessed glass frame makes the ray report an inner side
+        // face, the cell the game wants to place into lands in the solid rim and the click falls through to the
+        // screen. This mod needs a waystone directly above the tank, so placement is routed explicitly.
+        if (stack.getItem() instanceof BlockItem blockItem) {
+            InteractionResult placed = placeAbove(blockItem, pos, player, hand, hitResult);
+            if (placed != InteractionResult.PASS) {
+                return placed;
+            }
+        }
+        // Lets buckets, and any modded fluid container, fill or drain the tank through the standard capability.
+        if (XppSettings.current().allowBucketInteraction()
+                && level.getBlockEntity(pos) instanceof XpPaymentTankBlockEntity tank
+                && FluidUtil.interactWithFluidHandler(player, hand, tank.getFluidHandler(hitResult.getDirection()))) {
+            return InteractionResult.SUCCESS;
+        }
+        // WHY sneaking closes the screen off: sneaking is how a player says "do not open that", and it is also the
+        // gesture used while plumbing a tank or placing a waystone on top of it. The screen is the only thing this
+        // block opens on a bare right click, so swallowing the click here is enough - the item path above still
+        // fills and drains through a bucket, and a block in hand still lands on the top face.
+        if (player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide()) {
+            return InteractionResult.SUCCESS;
+        }
+        if (player instanceof ServerPlayer serverPlayer
+                && level.getBlockEntity(pos) instanceof XpPaymentTankBlockEntity tank) {
+            // The open-screen packet carries no extra data: the position travels with the state payload below,
+            // which is also what makes the screen work after a server-side /reload without re-opening.
+            serverPlayer.openMenu(new SimpleMenuProvider(
+                    (windowId, inventory, p) -> new XpPaymentTankMenu(windowId, inventory),
+                    Component.translatable("block.waystone_xp_payment.xp_payment_tank")));
+            XppStatePayload.sendTo(serverPlayer, pos, tank, TeamResolvers.get().teamsOf(serverPlayer));
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    /**
+     * Places the held block straight above the tank, as if the player had clicked the top face, and returns
+     * {@code PASS} when that is not possible so the caller can carry on.
+     *
+     * <p>The click face is rewritten to {@link Direction#UP} instead of being obeyed: the recessed model means the
+     * real hit is almost never the face the player aimed at. Placement still runs through {@link BlockItem#place},
+     * so survival item consumption, block-specific placement rules and neighbour updates all behave normally.
+     */
+    private static InteractionResult placeAbove(BlockItem blockItem, BlockPos pos, Player player,
+                                                InteractionHand hand, BlockHitResult hitResult) {
+        BlockPos above = pos.above();
+        Level level = player.level();
+        if (!level.getBlockState(above).canBeReplaced()) {
+            return InteractionResult.PASS;
+        }
+        BlockHitResult topFace = new BlockHitResult(hitResult.getLocation(), Direction.UP, pos, hitResult.isInside());
+        BlockPlaceContext context = new BlockPlaceContext(new UseOnContext(player, hand, topFace));
+        return blockItem.place(context).consumesAction()
+                ? InteractionResult.sidedSuccess(level.isClientSide())
+                : InteractionResult.PASS;
+    }
+//?} else {
+    /*@Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hitResult) {
         // A block in hand is placed on top of the tank, never used to open the screen. Vanilla would do that by
@@ -153,14 +232,14 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
                 : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 
-    /**
-     * Places the held block straight above the tank, as if the player had clicked the top face, and returns
-     * {@code PASS_TO_DEFAULT_BLOCK_INTERACTION} when that is not possible so the caller can carry on.
-     *
-     * <p>The click face is rewritten to {@link Direction#UP} instead of being obeyed: the recessed model means the
-     * real hit is almost never the face the player aimed at. Placement still runs through {@link BlockItem#place},
-     * so survival item consumption, block-specific placement rules and neighbour updates all behave normally.
-     */
+    // Places the held block straight above the tank, as if the player had clicked the top face, and returns
+    // PASS_TO_DEFAULT_BLOCK_INTERACTION when that is not possible so the caller can carry on.
+    //
+    // The click face is rewritten to Direction.UP instead of being obeyed: the recessed model means the real hit
+    // is almost never the face the player aimed at. Placement still runs through BlockItem#place, so survival item
+    // consumption, block-specific placement rules and neighbour updates all behave normally.
+    // (Line comments rather than a javadoc because block comments do not nest, and Stonecutter wraps this
+    // branch in one.)
     private static ItemInteractionResult placeAbove(BlockItem blockItem, BlockPos pos, Player player,
                                                     InteractionHand hand, BlockHitResult hitResult) {
         BlockPos above = pos.above();
@@ -199,4 +278,5 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
         }
         return InteractionResult.SUCCESS;
     }
+*///?}
 }

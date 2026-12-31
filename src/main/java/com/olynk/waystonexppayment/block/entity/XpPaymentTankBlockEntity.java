@@ -17,7 +17,9 @@ import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
+//? if !legacy {
 import net.minecraft.core.HolderLookup;
+//?}
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -33,10 +35,20 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
+//? if legacy {
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
+import net.minecraftforge.fluids.capability.templates.FluidTank;
+//?} else {
+/*import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+*///?}
 //? if >=1.21.11 {
 import net.minecraft.core.Direction;
 import net.minecraft.server.permissions.Permissions;
@@ -104,8 +116,14 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
                 // a tank holding one while a pipe offers the other would report "that is a different fluid".
                 FluidStack still = FluidIds.canonical(resource);
                 int filled = super.fill(still, action);
-                if (filled == 0 && action.execute() && !still.isEmpty() && !getFluid().isEmpty()
-                        && !FluidStack.isSameFluidSameComponents(getFluid(), still)) {
+                //? if legacy {
+                boolean differentFluid = filled == 0 && action.execute() && !still.isEmpty() && !getFluid().isEmpty()
+                        && !getFluid().isFluidEqual(still);
+                //?} else {
+                /*boolean differentFluid = filled == 0 && action.execute() && !still.isEmpty() && !getFluid().isEmpty()
+                        && !FluidStack.isSameFluidSameComponents(getFluid(), still);
+                *///?}
+                if (differentFluid) {
                     logRefusalOnce("holds " + FluidRates.describe(getFluid()) + " and refuses the different fluid "
                             + FluidRates.describe(still) + " - drain it first (one fluid per tank)");
                 }
@@ -179,6 +197,17 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
     public IFluidHandler getFluidHandler(@Nullable net.minecraft.core.Direction side) {
         return tank;
     }
+
+//? if legacy {
+    @Override
+    public <T> LazyOptional<T> getCapability(Capability<T> cap, @Nullable net.minecraft.core.Direction side) {
+        // Forge 47 exposes the tank through the classic capability lookup; pipes and buckets query this.
+        if (cap == ForgeCapabilities.FLUID_HANDLER) {
+            return LazyOptional.of(() -> tank).cast();
+        }
+        return super.getCapability(cap, side);
+    }
+//?}
 
 //? if >=1.21.11 {
     /** Transfer-API view of the single-tank pool, for capabilities and pipes on 1.21.11+. */
@@ -341,7 +370,55 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         return tank.fill(stack, IFluidHandler.FluidAction.EXECUTE);
     }
 
-//? if <1.21.11 {
+//? if legacy {
+    @Override
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        // WHY the fluid is mirrored here although the ledger owns it: `/data get block` is the only way an operator
+        // can read a tank's contents from inside the game, and the test procedures verify fills, capacity trimming
+        // and save round trips with it. A tag without the fluid makes the tank unreadable in play.
+        //
+        // It stays a mirror and never an authority: a ledger row wins on load (see reconcileWithLedger), so a second
+        // copy cannot resurrect contents a payment already spent - the reason the two-writer rule existed is the
+        // load-time decision, and that decision is unchanged.
+        tank.writeToNBT(tag);
+        tag.put("access", access.save());
+        if (ownerId != null) {
+            tag.putIntArray(OWNER_ID, UUIDUtil.uuidToIntArray(ownerId));
+        }
+        if (!ownerName.isEmpty()) {
+            tag.putString(OWNER_NAME, ownerName);
+        }
+    }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        // A read that fails halfway leaves a tank holding neither its old nor its new contents, and publishing
+        // that state would overwrite the ledger row that still knows the truth.
+        loading = true;
+        try {
+            // A world saved before the ledger existed still has its contents in the tag; reading it here is what
+            // seeds the row for that tank below. Newer saves carry no "Fluid" key and this reads as empty.
+            tank.readFromNBT(tag);
+            canonicaliseLoadedFluid();
+            clampLoadedPoolToCapacity();
+        } finally {
+            loading = false;
+        }
+        if (tag.contains("access")) {
+            access = AccessList.load(tag.getCompound("access"));
+        }
+        // A tag without int-array payload decodes as null rather than throwing, which is what an old world
+        // (no owner keys at all) and a hand-edited tag both look like - both mean "unclaimed".
+        int[] owner = tag.getIntArray(OWNER_ID);
+        ownerId = owner.length == 4 ? UUIDUtil.uuidFromIntArray(owner) : null;
+        ownerName = tag.getString(OWNER_NAME);
+        // The level is not set yet while a chunk is being read, so hydration waits for setLevel: a publish from
+        // here would write the empty read-back over the row that holds the real contents.
+        hydrate();
+    }
+//?} else if <1.21.11 {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
@@ -568,7 +645,21 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         }
     }
 
+//? if legacy {
     @Override
+    public CompoundTag getUpdateTag() {
+        // The saved tag carries the fluid since 1.0.3, so the update tag needs no extra write; the client draws the
+        // tank and prices a warp entry from these contents.
+        return saveWithoutMetadata();
+    }
+
+    @Nullable
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+//?} else {
+    /*@Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         // The saved tag carries the fluid since 1.0.3, so the update tag needs no extra write; the client draws the
         // tank and prices a warp entry from these contents.
@@ -580,6 +671,7 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
     public Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this, BlockEntity::getUpdateTag);
     }
+*///?}
 
     /** The client-side preview reads the pool value from the block entity, so changes have to reach clients. */
     private void broadcastToClients() {

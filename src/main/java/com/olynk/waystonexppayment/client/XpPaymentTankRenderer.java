@@ -27,8 +27,13 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
+//? if legacy {
+import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.minecraftforge.fluids.FluidStack;
+//?} else {
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
+//?}
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -80,7 +85,11 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
         if (level < LOWEST_VISIBLE) {
             return;
         }
+        //? if legacy {
+        IClientFluidTypeExtensions properties = IClientFluidTypeExtensions.of(fluid.getFluid().getFluidType());
+        //?} else {
         IClientFluidTypeExtensions properties = IClientFluidTypeExtensions.of(fluid.getFluidType());
+        //?}
         ResourceLocation still = properties.getStillTexture(fluid);
         if (still == null) {
             return;
@@ -88,7 +97,13 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
         TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(still);
         // The block casts light for the same fluids, so drawing the surface dim here would make it disagree with the
         // glow the tank gives off.
-        int light = TankLight.packed(packedLight, fluid.getFluidType().getLightLevel(fluid), LightTexture.FULL_BRIGHT);
+        //? if legacy {
+        int light = TankLight.packed(packedLight, fluid.getFluid().getFluidType().getLightLevel(fluid),
+                LightTexture.FULL_BRIGHT);
+        //?} else {
+        int light = TankLight.packed(packedLight, fluid.getFluidType().getLightLevel(fluid),
+                LightTexture.FULL_BRIGHT);
+        //?}
         // RenderType.translucent() does not cull, which is why water is visible from below and why a winding mistake
         // here cannot make the fluid vanish; Create makes the same choice for its tanks.
         draw(pose.last(), buffers.getBuffer(RenderType.translucent()), sprite, properties.getTintColor(fluid), level,
@@ -167,12 +182,22 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
     private static void put(VertexConsumer buffer, PoseStack.Pose pose, int light, float red, float green, float blue,
             TankFaces.Quad quad) {
         for (TankFaces.Corner corner : quad.corners()) {
+            //? if legacy {
+            buffer.vertex(pose.pose(), corner.x(), corner.y(), corner.z())
+                    .color(red, green, blue, 1F)
+                    .uv(corner.u(), corner.v())
+                    .overlayCoords(OverlayTexture.NO_OVERLAY)
+                    .uv2(light)
+                    .normal(pose.normal(), quad.normalX(), quad.normalY(), quad.normalZ())
+                    .endVertex();
+            //?} else {
             buffer.addVertex(pose, corner.x(), corner.y(), corner.z())
                     .setColor(red, green, blue, 1F)
                     .setUv(corner.u(), corner.v())
                     .setLight(light)
                     .setOverlay(OverlayTexture.NO_OVERLAY)
                     .setNormal(pose, quad.normalX(), quad.normalY(), quad.normalZ());
+            //?}
         }
     }
 }

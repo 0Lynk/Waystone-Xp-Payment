@@ -6,7 +6,11 @@ import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.neoforged.neoforge.fluids.FluidStack;
+//? if legacy {
+import net.minecraftforge.fluids.FluidStack;
+//?} else {
+/*import net.neoforged.neoforge.fluids.FluidStack;
+*///?}
 
 /**
  * Runtime view over {@link FluidRateTable}: the fluids declared by {@code waystone_xp_payment:xp_fluid} recipes.

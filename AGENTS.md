@@ -38,3 +38,10 @@ NeoForge 1.21.1 的 Waystones 附属模组（XP 流体付款 + 储罐访问界�
 ## 实机
 - 构建必须沙箱外：`GRADLE_USER_HOME=D:\deepseek\.gradle-home`、`JAVA_TOOL_OPTIONS='-Duser.language=en -Duser.country=US'`、`gradle build --offline`。
 - 产物覆盖测试实例 `D:\Minecraft\ShatteredPrism-Windows-MinGW-w64-Portable-1.9.1\instances\中毒机霸症\minecraft\mods\`，源/目标 sha256 必须一致，再让用户**完全重启客户端**复测。
+
+## 评审与质量（brooks-lint）
+- 已启用 `brooks-lint` 3.0.0（桌面 profile 的 bundle；技能 `brooks-review` / `brooks-audit` / `brooks-test` / `brooks-debt` / `brooks-health` / `brooks-verify`）。做对应工作前先加载技能全文并按其流程执行，不凭印象套模板；项目配置在 `.brooks-lint.yaml`。
+- **每个 PR 合并前**：对 `origin/main...HEAD` 的 diff 跑 `brooks-review`（只读，不改文件）；阻断项修完，建议项在 PR 正文或变更记录里写明取舍后再合并。
+- **动架构 / 包边界 / 新增模块前**：先跑 `brooks-audit`；当前代码库导览见 `docs/架构/代码库导览.md`。
+- **改测试时**：加跑 `brooks-test`。**每轮收尾**：用 `brooks-health` 看四维趋势，结论写进当轮变更记录；未评估的维度如实标 unassessed，不编分数。
+- 用户级 `~/.dsh/AGENTS.md` 的九条（注释只写 WHY / 不确定标记 / 风格声明 / commit 四问 / 评审七原则 / 分支 PR / 变更记录 / README 漏斗 / 状态诚实）同时生效，与本文件冲突时按本文件。

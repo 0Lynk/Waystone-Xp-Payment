@@ -21,6 +21,9 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+//? if >=1.21.11 {
+import net.minecraft.server.permissions.Permissions;
+//?}
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
@@ -46,7 +49,11 @@ public final class XppCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("waystonexppayment")
+                //? if <1.21.11 {
                 .requires(source -> source.hasPermission(2))
+//?} else {
+                /*.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+*///?}
                 .then(Commands.literal("info")
                         .executes(XppCommands::info))
                 .then(Commands.literal("access")
@@ -217,10 +224,14 @@ public final class XppCommands {
         }
         // The profile cache lives on the server, not on the player list - and it is absent on a server that has
         // name lookups disabled, in which case only online players can be resolved.
+//? if <1.21.11 {
         if (server.getProfileCache() == null) {
             return null;
         }
         return server.getProfileCache().get(name).orElse(null);
+//?} else {
+        /*return server.services().profileResolver().fetchByName(name).orElse(null);
+*///?}
     }
 
     private static TeamResolver.TeamInfo findTeamByName(TeamResolver resolver, String name) {

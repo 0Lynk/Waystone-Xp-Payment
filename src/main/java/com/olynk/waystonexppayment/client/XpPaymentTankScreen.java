@@ -21,10 +21,19 @@ import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+//? if >=1.21.11 {
+import net.minecraft.client.renderer.RenderPipelines;
+//?}
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+//? if <1.21.11 {
 import net.neoforged.neoforge.network.PacketDistributor;
+//?} else {
+/*import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+*///?}
 
 /**
  * Screen for the payment tank: the pool on top, the access list - or the picker, or a team's members - below.
@@ -1398,8 +1407,37 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
                 && mouseY >= button.getY() && mouseY < button.getY() + button.getHeight();
     }
 
+//? if >=1.21.11 {
+/*private MouseButtonEvent pendingClickEvent;
+private boolean pendingClickDoubleClick;
+*///?}
+//? if >=1.21.11 {
+/*private KeyEvent pendingKeyEvent;
+*///?}
+
+//? if <1.21.11 {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        return handleMouseClicked(mouseX, mouseY, button);
+    }
+//?} else {
+    /*@Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        this.pendingClickEvent = event;
+        this.pendingClickDoubleClick = doubleClick;
+        return handleMouseClicked(event.x(), event.y(), event.button());
+    }
+*///?}
+
+    private boolean superMouseClicked(double mouseX, double mouseY, int button) {
+//? if <1.21.11 {
+        return superMouseClicked(mouseX, mouseY, button);
+//?} else {
+        /*return super.mouseClicked(pendingClickEvent, pendingClickDoubleClick);
+*///?}
+    }
+
+    private boolean handleMouseClicked(double mouseX, double mouseY, int button) {
         int localX = (int) mouseX - leftPos;
         int localY = (int) mouseY - topPos;
 
@@ -1407,19 +1445,19 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
             return clickOnMenu(mouseX, mouseY, button, localX, localY);
         }
         if (state == null) {
-            return super.mouseClicked(mouseX, mouseY, button);
+            return superMouseClicked(mouseX, mouseY, button);
         }
         if (button == 1) {
             openRowMenu(localX, localY);
             return true;
         }
         if (button != 0) {
-            return super.mouseClicked(mouseX, mouseY, button);
+            return superMouseClicked(mouseX, mouseY, button);
         }
         // Widgets keep the click untouched, and they come before the row logic: a button sits in the empty part
         // of the panel as far as the row area is concerned.
         if (overWidget(mouseX, mouseY)) {
-            return super.mouseClicked(mouseX, mouseY, button);
+            return superMouseClicked(mouseX, mouseY, button);
         }
         if (inInputArea(localX, localY)) {
             // Clicking anywhere on the frame, padding included, focuses the box: the drawn frame is the
@@ -1453,7 +1491,7 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
         }
         selected = null;
         setFocused(null);
-        return super.mouseClicked(mouseX, mouseY, button);
+        return superMouseClicked(mouseX, mouseY, button);
     }
 
     /**
@@ -1499,7 +1537,7 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
             return true;
         }
         closeMenu();
-        return super.mouseClicked(mouseX, mouseY, button);
+        return superMouseClicked(mouseX, mouseY, button);
     }
 
     /** Right-click handling when no menu is open: select the row and anchor a menu on it. */
@@ -1784,8 +1822,36 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
         return Math.max(0, Math.min(Math.max(0, count - capacity), offset));
     }
 
+//? if <1.21.11 {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        return handleKeyPressed(keyCode, scanCode, modifiers);
+    }
+//?} else {
+    /*@Override
+    public boolean keyPressed(KeyEvent event) {
+        this.pendingKeyEvent = event;
+        return handleKeyPressed(event.key(), event.scancode(), event.modifiers());
+    }
+*///?}
+
+    private boolean superKeyPressed(int keyCode, int scanCode, int modifiers) {
+//? if <1.21.11 {
+        return superKeyPressed(keyCode, scanCode, modifiers);
+//?} else {
+        /*return super.keyPressed(pendingKeyEvent);
+*///?}
+    }
+
+    private boolean searchBoxKeyPressed(int keyCode, int scanCode, int modifiers) {
+//? if <1.21.11 {
+        return searchBox.keyPressed(keyCode, scanCode, modifiers);
+//?} else {
+        /*return searchBox.keyPressed(pendingKeyEvent);
+*///?}
+    }
+
+    private boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
         // The EditBox returns false for ESC/ENTER/TAB and the arrows, so they reach this method and can be
         // claimed here before vanilla turns them into a screen close or a focus change. TAB is deliberately not
         // claimed unless a menu is open: otherwise it is the vanilla focus cycle.
@@ -1804,10 +1870,10 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
                 clearSearch();
                 return true;
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return superKeyPressed(keyCode, scanCode, modifiers);
         }
         if (searchBox == null) {
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return superKeyPressed(keyCode, scanCode, modifiers);
         }
         if (keyCode == GLFW.GLFW_KEY_TAB && menuOpen) {
             // Swallowed rather than passed on: moving focus with a menu open would leave the menu anchored to a
@@ -1824,7 +1890,7 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
             }
             if (view == View.MEMBERS) {
                 // The back control is a widget, so ENTER has to reach it when it holds the focus.
-                return super.keyPressed(keyCode, scanCode, modifiers);
+                return superKeyPressed(keyCode, scanCode, modifiers);
             }
             List<Row> list = shownRows();
             if (picking() && highlightRow >= 0 && highlightRow < list.size() && !list.get(highlightRow).entry) {
@@ -1848,17 +1914,17 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
                 moveHighlight(delta);
                 return true;
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return superKeyPressed(keyCode, scanCode, modifiers);
         }
         if (view == View.MEMBERS) {
             // Nothing in the member panel takes text; the widgets still take their keys.
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return superKeyPressed(keyCode, scanCode, modifiers);
         }
-        if (searchBox.isFocused() && searchBox.keyPressed(keyCode, scanCode, modifiers)) {
+        if (searchBox.isFocused() && searchBoxKeyPressed(keyCode, scanCode, modifiers)) {
             applyFilter();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return superKeyPressed(keyCode, scanCode, modifiers);
     }
 
     private void moveHighlight(int delta) {
@@ -1983,7 +2049,11 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
     private void renderIdentityTooltip(GuiGraphics guiGraphics, String value, int mouseX, int mouseY) {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal(value).withStyle(style -> style.withColor(COLOR_TOOLTIP_UUID)));
+        //? if <1.21.11 {
         guiGraphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+        //?} else {
+        /*guiGraphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
+*///?}
     }
 
     private static final int ITEM_ADD = 0;

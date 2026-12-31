@@ -13,7 +13,11 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
 /** Client-only wiring: the tank screen, its fluid renderer, and the requirement renderer. */
 // WHY the renderer exists: without it Waystones' own cost icon shows the vanilla XP count while the tank pays.
+//? if <1.21.11 {
 @EventBusSubscriber(modid = WaystoneXpPaymentMod.MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+//?} else {
+/*@EventBusSubscriber(modid = WaystoneXpPaymentMod.MOD_ID, value = Dist.CLIENT)
+*///?}
 public final class XppClientEvents {
 
     private XppClientEvents() {

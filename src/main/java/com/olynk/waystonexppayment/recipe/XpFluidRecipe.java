@@ -8,6 +8,11 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
+//? if >=1.21.11 {
+/*import net.minecraft.world.item.crafting.PlacementInfo;
+import net.minecraft.world.item.crafting.RecipeBookCategories;
+import net.minecraft.world.item.crafting.RecipeBookCategory;
+*///?}
 import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -78,6 +83,7 @@ public class XpFluidRecipe implements Recipe<RecipeInput> {
         return ItemStack.EMPTY;
     }
 
+//? if <1.21.11 {
     @Override
     public boolean canCraftInDimensions(int width, int height) {
         return false;
@@ -87,12 +93,14 @@ public class XpFluidRecipe implements Recipe<RecipeInput> {
     public ItemStack getResultItem(HolderLookup.Provider registries) {
         return ItemStack.EMPTY;
     }
+//?}
 
     @Override
     public boolean isSpecial() {
         return true;
     }
 
+//? if <1.21.11 {
     @Override
     public RecipeSerializer<?> getSerializer() {
         return XppRegistry.XP_FLUID_RECIPE_SERIALIZER.get();
@@ -102,4 +110,26 @@ public class XpFluidRecipe implements Recipe<RecipeInput> {
     public RecipeType<?> getType() {
         return XppRegistry.XP_FLUID_RECIPE_TYPE.get();
     }
+//?} else {
+    /*@Override
+    public RecipeSerializer<? extends Recipe<RecipeInput>> getSerializer() {
+        return XppRegistry.XP_FLUID_RECIPE_SERIALIZER.get();
+    }
+
+    @Override
+    public RecipeType<? extends Recipe<RecipeInput>> getType() {
+        return XppRegistry.XP_FLUID_RECIPE_TYPE.get();
+    }
+
+    @Override
+    public PlacementInfo placementInfo() {
+        return PlacementInfo.NOT_PLACEABLE;
+    }
+
+    @Override
+    public RecipeBookCategory recipeBookCategory() {
+        // Never shown in the recipe book; 1.21.11 still requires a category, so use the generic one.
+        return RecipeBookCategories.CRAFTING_MISC;
+    }
+*///?}
 }

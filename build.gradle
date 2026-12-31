@@ -1,7 +1,45 @@
 plugins {
     id 'java-library'
     id 'checkstyle'
-    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+// Stonecutter runs this script once per version node. The loader plugin has to be applied dynamically because
+// the plugin DSL is evaluated before the node's Minecraft version is known.
+def isLegacyForge = sc.current.parsed.matches '<1.20.6'
+def isModern = sc.current.parsed.matches '>=26.1'
+stonecutter {
+    constants['legacy'] = isLegacyForge
+    constants['modern'] = isModern
+        replacements {
+        // Forward-only regex replacements: string() rewrites in both directions, which turned
+        // InteractionResult into ItemInteractionResult and level() into serverLevel() on 1.21.1.
+        regex(sc.current.parsed.matches('>=1.21.11')) {
+            replace 'ResourceLocation', 'Identifier', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace '\\.location\\(\\)', '.identifier()', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace '\\.serverLevel\\(\\)', '.level()', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'net\\.minecraft\\.Util;', 'net.minecraft.util.Util;', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'getGameProfile\\(\\)\\.getName\\(\\)', 'getGameProfile().name()', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'profile\\.getId\\(\\)', 'profile.id()', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'profile\\.getName\\(\\)', 'profile.name()', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'TankLedger\\.get\\(player\\.server\\)', 'TankLedger.get(player.level().getServer())', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'player\\.server\\.getLevel\\(', 'player.level().getServer().getLevel(', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'viewer\\.server', 'viewer.level().getServer()', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'PacketDistributor\\.sendToServer\\(', 'ClientPacketDistributor.sendToServer(', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'ItemInteractionResult\\.sidedSuccess\\(level\\.isClientSide\\(\\)\\)', '(level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER)', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'ItemInteractionResult', 'InteractionResult', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace '\\.PASS_TO_DEFAULT_BLOCK_INTERACTION', '.PASS', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'WaystoneTeleportEvent\\.Pre', 'WaystoneTeleportEvent.Before', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace '\\.pose\\(\\)\\.pushPose\\(\\)', '.pose().pushMatrix()', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace '\\.pose\\(\\)\\.popPose\\(\\)', '.pose().popMatrix()', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'guiGraphics\\.pose\\(\\)\\.translate\\(leftPos, topPos, 0\\);', 'guiGraphics.pose().translate((float) leftPos, (float) topPos);', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'guiGraphics\\.blitSprite\\(', 'guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, ', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+        }
+    }
+}
+if (isLegacyForge) {
+    apply plugin: 'net.neoforged.moddev.legacyforge'
+} else {
+    apply plugin: 'net.neoforged.moddev'
 }
 
 version = "${mod_version}+mc${minecraft_version}"
@@ -10,9 +48,21 @@ base { archivesName = mod_id }
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(property('java_version') as int)
     }
 }
+
+// Stonecutter replaces the plain src/main and src/test trees with per-node generated ones so //? conditionals
+// and version-specific resource swaps are resolved before compilation.
+def stonecutterMain = layout.buildDirectory.dir('generated/stonecutter/main')
+sourceSets.main.java.srcDirs = [stonecutterMain.map { it.dir('java') }]
+sourceSets.main.resources.srcDirs = [stonecutterMain.map { it.dir('resources') }]
+tasks.named('compileJava') { dependsOn 'stonecutterGenerate' }
+tasks.named('processResources') { dependsOn 'stonecutterGenerate' }
+def stonecutterTest = layout.buildDirectory.dir('generated/stonecutter/test/java')
+sourceSets.test.java.srcDirs = [stonecutterTest]
+tasks.named('compileTestJava') { dependsOn 'stonecutterGenerateTest' }
+tasks.matching { it.name == 'createMinecraftArtifacts' }.configureEach { dependsOn 'stonecutterGenerate' }
 
 repositories {
     mavenCentral()
@@ -21,22 +71,50 @@ repositories {
     maven { name = 'Latvian'; url = 'https://maven.latvian.dev/releases/' }
 }
 
-neoForge {
-    version = project.neo_version
+if (isLegacyForge) {
+    legacyForge {
+        version = project.minecraft_version + '-' + project.forge_version
 
-    runs {
-        client {
-            client()
+        runs {
+            client {
+                client()
+            }
+            server {
+                server()
+                programArguments.addAll '--nogui'
+            }
         }
-        server {
-            server()
-            programArguments.addAll '--nogui'
+
+        mods {
+            "${mod_id}" {
+                sourceSet sourceSets.main
+            }
         }
     }
 
-    mods {
-        "${mod_id}" {
-            sourceSet sourceSets.main
+    // Legacy Forge uses MCP names for external classes, so its Mixin processor needs a refmap.
+    mixin {
+        add sourceSets.main, "${mod_id}.refmap.json"
+        config "${mod_id}.mixins.json"
+    }
+} else {
+    neoForge {
+        version = project.neo_version
+
+        runs {
+            client {
+                client()
+            }
+            server {
+                server()
+                programArguments.addAll '--nogui'
+            }
+        }
+
+        mods {
+            "${mod_id}" {
+                sourceSet sourceSets.main
+            }
         }
     }
 }
@@ -48,10 +126,16 @@ dependencies {
     implementation project(':core')
     testImplementation project(':core')
 
-    implementation "net.blay09.mods:waystones-neoforge:${waystones_version}"
-    // Waystones' POM declares Balm as runtime-only, but the API we compile against (BalmEvent, Balm.getEvents)
-    // lives there, so it has to be on the compile classpath too.
-    implementation "net.blay09.mods:balm-neoforge:${balm_version}"
+    if (isLegacyForge) {
+        implementation "net.blay09.mods:waystones-forge:${waystones_version}"
+        implementation "net.blay09.mods:balm-forge:${balm_version}"
+        annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    } else {
+        implementation "net.blay09.mods:waystones-neoforge:${waystones_version}"
+        // Waystones' POM declares Balm as runtime-only, but the API we compile against (BalmEvent,
+        // Balm.getEvents) lives there, so it has to be on the compile classpath too.
+        implementation "net.blay09.mods:balm-neoforge:${balm_version}"
+    }
 
     // FTB Teams is a soft dependency reached through reflection (see FtbTeamsResolver), so the build does not
     // need FTB's own maven repository.
@@ -59,14 +143,16 @@ dependencies {
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    // The test source set does not inherit the mod's compile classpath from ModDevGradle, so the game types a test
-    // wants to exercise (NBT tags, packet buffers) would not resolve at compile time even though the task below
-    // already puts them on the test runtime classpath. compileOnly keeps them out of any published artifact.
+    // The test source set does not inherit the mod's compile classpath from ModDevGradle, so the game types a
+    // test wants to exercise (NBT tags, packet buffers) would not resolve at compile time even though the task
+    // below already puts them on the test runtime classpath. compileOnly keeps them out of any published artifact.
     testCompileOnly files(sourceSets.main.compileClasspath)
 }
 
 tasks.named('test', Test) {
     useJUnitPlatform()
+    // Nodes run with versions/<version> as their project directory; tests read fixtures relative to the repo root.
+    workingDir = rootProject.projectDir
     // MixinShadowPolicyTest loads the real target classes (Waystones and the vanilla client ones it inherits
     // from) to check that every @Shadow member is declared by its target. The NeoForge artifact that carries
     // the vanilla classes stays on the compile classpath only, so it has to be added here for the test run.
@@ -78,6 +164,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 // Expand ${...} placeholders inside mod metadata (MDG does not do this for us).
+def modMetadataFile = isLegacyForge ? 'META-INF/mods.toml' : 'META-INF/neoforge.mods.toml'
 tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [
             mod_id                 : mod_id,
@@ -89,8 +176,10 @@ tasks.named('processResources', ProcessResources).configure {
             mod_description        : mod_description,
             minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,
-            neo_version            : neo_version,
-            neo_version_range      : neo_version_range,
+            neo_version            : findProperty('neo_version') ?: '',
+            neo_version_range      : findProperty('neo_version_range') ?: '',
+            forge_version          : findProperty('forge_version') ?: '',
+            forge_version_range    : findProperty('forge_version_range') ?: '',
             loader_version_range   : loader_version_range,
             waystones_version      : waystones_version,
             waystones_version_range: waystones_version_range,
@@ -98,7 +187,12 @@ tasks.named('processResources', ProcessResources).configure {
             kubejs_version_range   : kubejs_version_range,
     ]
     inputs.properties replaceProperties
-    filesMatching(['META-INF/neoforge.mods.toml']) {
+    if (isLegacyForge) {
+        exclude 'META-INF/neoforge.mods.toml'
+    } else {
+        exclude 'META-INF/mods.toml'
+    }
+    filesMatching([modMetadataFile]) {
         expand replaceProperties
     }
 }
@@ -110,7 +204,7 @@ tasks.named('processResources', ProcessResources).configure {
 def lintSources = { dirs ->
     def problems = []
     dirs.each { dir ->
-        def root = file(dir)
+        def root = rootProject.file(dir)
         if (!root.exists()) {
             return
         }
@@ -118,7 +212,7 @@ def lintSources = { dirs ->
             if (!f.name.endsWith('.java')) {
                 return
             }
-            def rel = f.path.substring(projectDir.path.length() + 1)
+            def rel = rootProject.relativePath(f)
             def lines = f.readLines('UTF-8')
             lines.eachWithIndex { line, i ->
                 def at = "${rel}:${i + 1}"
@@ -160,7 +254,7 @@ tasks.register('sourceLint') {
     def testDir = 'src/test/java'
     def coreMainDir = 'core/src/main/java'
     def coreTestDir = 'core/src/test/java'
-    inputs.files(fileTree(mainDir), fileTree(testDir), fileTree(coreMainDir), fileTree(coreTestDir))
+    inputs.files(rootProject.fileTree(mainDir), rootProject.fileTree(testDir), rootProject.fileTree(coreMainDir), rootProject.fileTree(coreTestDir))
     outputs.upToDateWhen { false }
     doLast {
         def problems = lintSources([mainDir, testDir, coreMainDir, coreTestDir])
@@ -184,7 +278,7 @@ tasks.named('check') {
 
 checkstyle {
     toolVersion = '10.20.1'
-    configFile = file('config/checkstyle/checkstyle.xml')
+    configFile = rootProject.file('config/checkstyle/checkstyle.xml')
     // Errors block the build; the warning bucket (method length, complexity) is a debt tracker and
     // must not turn a build red for pre-existing code.
     maxWarnings = Integer.MAX_VALUE

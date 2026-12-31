@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
+import net.minecraft.core.UUIDUtil;
 
 /**
  * NBT round-trip for the access list, including the entry that fails to parse.
@@ -30,7 +30,7 @@ class AccessListTest {
         CompoundTag tag = new CompoundTag();
         tag.putBoolean("whitelist", true);
         ListTag players = new ListTag();
-        players.add(NbtUtils.createUUID(GOOD));
+        players.add(new IntArrayTag(UUIDUtil.uuidToIntArray(GOOD)));
         players.add(new IntArrayTag(new int[] {1, 2, 3}));
         tag.put("playerUuids", players);
 
@@ -95,7 +95,7 @@ class AccessListTest {
         tag.putBoolean("whitelist", true);
         ListTag uuids = new ListTag();
         for (int i = 0; i < AccessList.MAX_ENTRIES + 5; i++) {
-            uuids.add(NbtUtils.createUUID(new UUID(0L, i + 1L)));
+            uuids.add(new IntArrayTag(UUIDUtil.uuidToIntArray(new UUID(0L, i + 1L))));
         }
         tag.put("playerUuids", uuids);
 

@@ -11,7 +11,9 @@ import com.olynk.waystonexppayment.command.XppCommands;
 import com.olynk.waystonexppayment.fluid.FluidDeclaration;
 import com.olynk.waystonexppayment.fluid.FluidRates;
 import com.olynk.waystonexppayment.recipe.XpFluidRecipe;
+//? if <1.21.11 {
 import com.olynk.waystonexppayment.registry.XppRegistry;
+//?}
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -20,7 +22,6 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -32,7 +33,6 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
  * server starts or a datapack reload finishes syncing, so a {@code /reload} picks up new ones - and only then, because
  * a config reload can no longer change rates at all.
  */
-@EventBusSubscriber(modid = WaystoneXpPaymentMod.MOD_ID, bus = EventBusSubscriber.Bus.GAME)
 public final class XppGameEvents {
 
     private XppGameEvents() {
@@ -57,17 +57,29 @@ public final class XppGameEvents {
         ResourceManager resources = server.getResourceManager();
         Map<String, Integer> packOrder = packOrder(server);
         List<FluidDeclaration> declarations = new ArrayList<>();
+        //? if <1.21.11 {
         for (RecipeHolder<XpFluidRecipe> holder : server.getRecipeManager()
                 .getAllRecipesFor(XppRegistry.XP_FLUID_RECIPE_TYPE.get())) {
             ResourceLocation id = holder.id();
-            String pack = sourcePackOf(resources, id);
-            declarations.add(holder.value()
-                    .toDeclaration(id.toString(), packOrder.getOrDefault(pack, 0), pack));
+            declarations.add(toDeclaration(holder.value(), id, resources, packOrder));
         }
+        //?} else {
+        /*for (RecipeHolder<?> holder : server.getRecipeManager().getRecipes()) {
+            if (holder.value() instanceof XpFluidRecipe recipe) {
+                declarations.add(toDeclaration(recipe, holder.id().identifier(), resources, packOrder));
+            }
+        }
+        *///?}
         FluidRates.rebuild(declarations);
         WaystoneXpPaymentMod.LOGGER.info("Loaded {} experience fluid declaration(s), {} fluid(s) in the table",
                 declarations.size(), FluidRates.table().declaredCount());
         warnAboutConflicts(declarations);
+    }
+
+    private static FluidDeclaration toDeclaration(XpFluidRecipe recipe, ResourceLocation id,
+            ResourceManager resources, Map<String, Integer> packOrder) {
+        String pack = sourcePackOf(resources, id);
+        return recipe.toDeclaration(id.toString(), packOrder.getOrDefault(pack, 0), pack);
     }
 
     /** Position of each enabled pack in the list datapacks load in; a later pack overrides an earlier one. */

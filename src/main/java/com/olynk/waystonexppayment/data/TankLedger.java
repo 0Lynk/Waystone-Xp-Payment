@@ -7,16 +7,27 @@ import java.util.Map;
 
 import javax.annotation.Nullable;
 
+//? if >=1.21.11 {
+/*import com.mojang.serialization.Codec;
+*///?}
+
 import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 
 import net.minecraft.core.BlockPos;
+//? if <1.21.11 {
 import net.minecraft.core.HolderLookup;
+//?}
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+//? if <1.21.11 {
 import net.minecraft.nbt.Tag;
+//?}
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
+//? if >=1.21.11 {
+/*import net.minecraft.world.level.saveddata.SavedDataType;
+*///?}
 
 /**
  * The contents of every payment tank this server has seen, saved once per world.
@@ -94,12 +105,29 @@ public final class TankLedger extends SavedData {
     @Nullable
     private transient TankLedger mirror;
 
+//? if >=1.21.11 {
+    /*// Codec-backed storage type for 1.21.11+, where SavedData no longer has save/load overrides.
+    // Encoding the primary ledger copies its rows into the mirror and marks the mirror dirty, which is how the
+    // old save() hook kept the two files in step.
+    public static final Codec<TankLedger> CODEC = CompoundTag.CODEC.xmap(TankLedger::fromTag, TankLedger::toTag);
+
+    public static final SavedDataType<TankLedger> DATA_TYPE =
+            new SavedDataType<>(DATA_NAME, TankLedger::new, CODEC);
+    public static final SavedDataType<TankLedger> MIRROR_TYPE =
+            new SavedDataType<>(DATA_NAME + MIRROR_SUFFIX, TankLedger::new, CODEC);
+*///?}
+
     public static TankLedger get(MinecraftServer server) {
         var storage = server.overworld().getDataStorage();
+//? if <1.21.11 {
         TankLedger primary = storage.computeIfAbsent(
                 new SavedData.Factory<>(TankLedger::new, TankLedger::load), DATA_NAME);
         TankLedger copy = storage.computeIfAbsent(
                 new SavedData.Factory<>(TankLedger::new, TankLedger::load), DATA_NAME + MIRROR_SUFFIX);
+//?} else {
+        /*TankLedger primary = storage.computeIfAbsent(DATA_TYPE);
+        TankLedger copy = storage.computeIfAbsent(MIRROR_TYPE);
+*///?}
         primary.adoptNewer(copy);
         return primary;
     }
@@ -237,6 +265,7 @@ public final class TankLedger extends SavedData {
                 MAX_ROWS, slot);
     }
 
+//? if <1.21.11 {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
@@ -257,6 +286,7 @@ public final class TankLedger extends SavedData {
         }
         return tag;
     }
+//?}
 
     /** Copies this ledger's rows into the mirror and asks for the mirror to be written too. */
     private void receive(TankLedger source) {
@@ -265,6 +295,7 @@ public final class TankLedger extends SavedData {
         revision = source.revision;
         setDirty();
     }
+//? if <1.21.11 {
 
     public static TankLedger load(CompoundTag tag, HolderLookup.Provider registries) {
         TankLedger ledger = new TankLedger();
@@ -284,4 +315,45 @@ public final class TankLedger extends SavedData {
         }
         return ledger;
     }
+//?} else {
+    /*private CompoundTag toTag() {
+        CompoundTag tag = new CompoundTag();
+        ListTag list = new ListTag();
+        for (Row row : rows.values()) {
+            CompoundTag entry = new CompoundTag();
+            entry.putString(TAG_DIMENSION, row.dimension().toString());
+            entry.putLong(TAG_POS, row.pos().asLong());
+            entry.putString(TAG_FLUID, row.fluidId());
+            entry.putInt(TAG_AMOUNT, row.amountMb());
+            entry.put(TAG_ACCESS, row.access().copy());
+            entry.putLong(TAG_REVISION, row.revision());
+            list.add(entry);
+        }
+        tag.put(TAG_ROWS, list);
+        tag.putLong(TAG_REVISION, revision);
+        if (mirror != null) {
+            mirror.receive(this);
+        }
+        return tag;
+    }
+
+    private static TankLedger fromTag(CompoundTag tag) {
+        TankLedger ledger = new TankLedger();
+        ledger.revision = tag.getLongOr(TAG_REVISION, 0L);
+        ListTag list = tag.getListOrEmpty(TAG_ROWS);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompoundOrEmpty(i);
+            ResourceLocation dimension = ResourceLocation.tryParse(entry.getStringOr(TAG_DIMENSION, ""));
+            if (dimension == null) {
+                continue;
+            }
+            BlockPos pos = BlockPos.of(entry.getLongOr(TAG_POS, 0L));
+            Row row = new Row(dimension, pos, entry.getStringOr(TAG_FLUID, ""), entry.getIntOr(TAG_AMOUNT, 0),
+                    entry.getCompoundOrEmpty(TAG_ACCESS), entry.getLongOr(TAG_REVISION, 0L));
+            ledger.rows.put(key(dimension, pos), row);
+            ledger.revision = Math.max(ledger.revision, row.revision());
+        }
+        return ledger;
+    }
+*///?}
 }

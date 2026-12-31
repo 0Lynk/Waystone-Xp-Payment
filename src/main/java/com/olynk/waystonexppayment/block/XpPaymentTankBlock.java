@@ -14,7 +14,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+//? if <1.21.11 {
 import net.minecraft.world.ItemInteractionResult;
+//?}
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -52,6 +54,7 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
      * slot whose tank is gone but whose row lingers would quote a payment the server cannot collect, which is the
      * one direction of error this feature must not produce.
      */
+//? if <1.21.11 {
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel) {
@@ -59,6 +62,14 @@ public class XpPaymentTankBlock extends BaseEntityBlock {
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
+//?} else {
+    /*@Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos,
+            boolean movedByPiston) {
+        // Called only when the block at pos actually changed to a different block.
+        TankLedger.get(level.getServer()).forget(level.dimension().location(), pos);
+    }
+*///?}
 
     @Override
     protected MapCodec<? extends BaseEntityBlock> codec() {

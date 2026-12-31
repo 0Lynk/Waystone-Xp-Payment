@@ -8,9 +8,9 @@
 
 ## How it was verified
 
-- [ ] `gradlew test --offline` — suites / tests / failures:
-- [ ] `gradlew build --offline` — jar bytes and sha256:
-- [ ] deployed to the test instances, `runServer` smoke passed
+- [ ] `./gradlew :<mc>:test --offline` (plus `:core:test`) — suites / tests / failures:
+- [ ] `./gradlew :<mc>:build --offline` — jar path, bytes and sha256:
+- [ ] deployed to the test instances, `./gradlew :<mc>:runServer` smoke passed
 - [ ] clicked through in game (what was clicked, what happened):
 
 ## Change log

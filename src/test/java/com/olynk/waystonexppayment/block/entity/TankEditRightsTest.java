@@ -16,17 +16,17 @@ class TankEditRightsTest {
 
     @Test
     void anOwnerOrTeamMateEditsWithoutBeingAnOperator() {
-        assertTrue(XpPaymentTankBlockEntity.editAllowed(true, false));
+        assertTrue(EditRights.editAllowed(true, false));
     }
 
     @Test
     void anOperatorEditsATankThatDidNotListThem() {
-        assertTrue(XpPaymentTankBlockEntity.editAllowed(false, true));
-        assertTrue(XpPaymentTankBlockEntity.editAllowed(true, true));
+        assertTrue(EditRights.editAllowed(false, true));
+        assertTrue(EditRights.editAllowed(true, true));
     }
 
     @Test
     void aStrangerEditsNothing() {
-        assertFalse(XpPaymentTankBlockEntity.editAllowed(false, false));
+        assertFalse(EditRights.editAllowed(false, false));
     }
 }

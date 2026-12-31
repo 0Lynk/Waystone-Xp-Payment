@@ -55,8 +55,13 @@ class AccessButton extends Button {
         return this.active ? COLOR_TEXT : COLOR_TEXT_DISABLED;
     }
 
+//? if <1.21.11 {
     @Override
     protected void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+//?} else {
+    /*@Override
+    protected void renderContents(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+*///?}
         int x = getX();
         int y = getY();
         int width = getWidth();

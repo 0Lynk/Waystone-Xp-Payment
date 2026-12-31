@@ -11,7 +11,8 @@ plugins {
 // rule in checkstyle-core.xml, because a single stray import would quietly re-couple this module to one platform.
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        // Shared bytecode must run on the oldest target in the matrix; 1.20.1 runs on Java 17.
+        languageVersion = JavaLanguageVersion.of(17)
     }
 }
 

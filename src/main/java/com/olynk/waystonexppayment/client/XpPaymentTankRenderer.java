@@ -7,13 +7,25 @@ import com.olynk.waystonexppayment.block.entity.XpPaymentTankBlockEntity;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
+//? if <1.21.11 {
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.world.inventory.InventoryMenu;
+//?} else {
+/*import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.CameraRenderState;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.resources.model.Material;
+import net.minecraft.world.phys.Vec3;
+*///?}
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -28,7 +40,19 @@ import java.util.WeakHashMap;
  * a smoothed level; a single-block tank needs no more than that, because Create's extra machinery exists to stitch
  * several tank blocks into one multi-block.
  */
+//? if <1.21.11 {
 public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymentTankBlockEntity> {
+//?} else {
+/*public final class XpPaymentTankRenderer
+        implements BlockEntityRenderer<XpPaymentTankBlockEntity, XpPaymentTankRenderer.State> {
+
+    // Per-frame snapshot handed to the submit stage on 1.21.11+.
+    public static final class State extends BlockEntityRenderState {
+        private FluidStack fluid = FluidStack.EMPTY;
+        private int capacity;
+        private float level;
+    }
+*///?}
 
     /** Inner face of the glass panes in model units; 1 unit is 1/16 block. */
     private static final float PANE_NEAR = 1.02F;
@@ -43,6 +67,7 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
 
     private final Map<BlockEntity, FillAnimation> animations = new WeakHashMap<>();
 
+//? if <1.21.11 {
     @Override
     public void render(XpPaymentTankBlockEntity tank, float partialTick, PoseStack pose, MultiBufferSource buffers,
             int packedLight, int packedOverlay) {
@@ -66,8 +91,45 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
         int light = TankLight.packed(packedLight, fluid.getFluidType().getLightLevel(fluid), LightTexture.FULL_BRIGHT);
         // RenderType.translucent() does not cull, which is why water is visible from below and why a winding mistake
         // here cannot make the fluid vanish; Create makes the same choice for its tanks.
-        draw(pose, buffers.getBuffer(RenderType.translucent()), sprite, properties.getTintColor(fluid), level, light);
+        draw(pose.last(), buffers.getBuffer(RenderType.translucent()), sprite, properties.getTintColor(fluid), level,
+                light);
     }
+//?} else {
+    /*@Override
+    public State createRenderState() {
+        return new State();
+    }
+
+    @Override
+    public void extractRenderState(XpPaymentTankBlockEntity tank, State state, float partialTick, Vec3 origin,
+            ModelFeatureRenderer.CrumblingOverlay crumbling) {
+        BlockEntityRenderer.super.extractRenderState(tank, state, partialTick, origin, crumbling);
+        state.fluid = tank.getTank().getFluid();
+        state.capacity = tank.getTank().getCapacity();
+        state.level = state.fluid.isEmpty() || state.capacity <= 0 ? 0F
+                : animationFor(tank).advance(state.fluid.getAmount() / (float) state.capacity, Util.getMillis());
+    }
+
+    @Override
+    public void submit(State state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
+        FluidStack fluid = state.fluid;
+        if (fluid.isEmpty() || state.capacity <= 0 || state.level < LOWEST_VISIBLE) {
+            return;
+        }
+        IClientFluidTypeExtensions properties = IClientFluidTypeExtensions.of(fluid.getFluidType());
+        Identifier still = properties.getStillTexture(fluid);
+        if (still == null) {
+            return;
+        }
+        TextureAtlasSprite sprite = Minecraft.getInstance().getAtlasManager()
+                .get(new Material(TextureAtlas.LOCATION_BLOCKS, still));
+        int light = TankLight.packed(state.lightCoords, fluid.getFluidType().getLightLevel(fluid),
+                LightTexture.FULL_BRIGHT);
+        int tint = properties.getTintColor(fluid);
+        collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),
+                (entry, buffer) -> draw(entry, buffer, sprite, tint, state.level, light));
+    }
+*///?}
 
     /**
      * One renderer serves every tank of this type, so the easing is kept per tank instead of on the renderer.
@@ -78,7 +140,8 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
         return animations.computeIfAbsent(tank, ignored -> new FillAnimation());
     }
 
-    private static void draw(PoseStack pose, VertexConsumer buffer, TextureAtlasSprite sprite, int tint, float level,
+    private static void draw(PoseStack.Pose entry, VertexConsumer buffer, TextureAtlasSprite sprite, int tint,
+            float level,
             int light) {
         float red = (tint >> 16 & 0xFF) / 255F;
         float green = (tint >> 8 & 0xFF) / 255F;
@@ -86,7 +149,6 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
         float near = (PANE_NEAR + LEVEL_INSET) * UNIT;
         float far = (PANE_FAR - LEVEL_INSET) * UNIT;
         float top = near + level * (far - near);
-        PoseStack.Pose entry = pose.last();
 
         // The sides keep the sprite at its own scale, anchored at the bottom: a half-full tank shows the lower half of
         // the texture instead of squashing all of it into the visible band (which is what makes Ender IO's cheap

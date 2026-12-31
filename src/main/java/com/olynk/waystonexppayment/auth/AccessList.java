@@ -9,11 +9,14 @@ import javax.annotation.Nullable;
 
 import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
+//? if <1.21.11 {
 import net.minecraft.nbt.Tag;
+//?}
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -236,7 +239,11 @@ public final class AccessList {
     public static AccessList load(CompoundTag tag) {
         AccessList list = new AccessList();
         if (tag.contains("whitelist")) {
+            //? if <1.21.11 {
             list.whitelist = tag.getBoolean("whitelist");
+            //?} else {
+            /*list.whitelist = tag.getBoolean("whitelist").orElse(false);
+*///?}
         }
         readUuids(tag, "playerUuids", list.players);
         readUuids(tag, "teamUuids", list.teams);
@@ -252,6 +259,7 @@ public final class AccessList {
      * UUID is exactly what the new model wants; anything left without one becomes a legacy name entry.
      */
     private static void readPreviousFormat(CompoundTag tag, AccessList list) {
+//? if <1.21.11 {
         ListTag oldPlayers = tag.getList("players", Tag.TAG_COMPOUND);
         for (int i = 0; i < oldPlayers.size(); i++) {
             CompoundTag playerTag = oldPlayers.getCompound(i);
@@ -276,6 +284,33 @@ public final class AccessList {
                 }
             }
         }
+//?} else {
+        /*ListTag oldPlayers = tag.getListOrEmpty("players");
+        for (int i = 0; i < oldPlayers.size(); i++) {
+            CompoundTag playerTag = oldPlayers.getCompoundOrEmpty(i);
+            Optional<UUID> uuid = playerTag.read("uuid", UUIDUtil.CODEC);
+            String name = playerTag.getStringOr("name", null);
+            if (uuid.isPresent()) {
+                list.players.add(uuid.get());
+            } else if (name != null && !name.isBlank()) {
+                list.legacyPlayers.add(name);
+            }
+        }
+
+        ListTag oldTeams = tag.getListOrEmpty("teams");
+        for (int i = 0; i < oldTeams.size(); i++) {
+            CompoundTag teamTag = oldTeams.getCompoundOrEmpty(i);
+            Optional<UUID> id = teamTag.read("id", UUIDUtil.CODEC);
+            if (id.isPresent()) {
+                list.teams.add(id.get());
+            } else if (teamTag.contains("name")) {
+                String name = teamTag.getStringOr("name", "");
+                if (!name.isBlank()) {
+                    list.legacyTeams.add(name);
+                }
+            }
+        }
+*///?}
     }
 
     private static void writeUuids(CompoundTag tag, String key, Set<UUID> ids) {
@@ -284,17 +319,18 @@ public final class AccessList {
             // UUIDUtil.uuidToIntArray throws on null, and one bad entry must not cost the tank its whole access
             // list, so an id-less entry is simply not written.
             if (id != null) {
-                list.add(NbtUtils.createUUID(id));
+                list.add(new IntArrayTag(UUIDUtil.uuidToIntArray(id)));
             }
         }
         tag.put(key, list);
     }
 
     private static void readUuids(CompoundTag tag, String key, Set<UUID> target) {
+//? if <1.21.11 {
         ListTag list = tag.getList(key, Tag.TAG_INT_ARRAY);
         for (int i = 0; i < list.size(); i++) {
             try {
-                target.add(NbtUtils.loadUUID(list.get(i)));
+                target.add(net.minecraft.nbt.NbtUtils.loadUUID(list.get(i)));
             } catch (RuntimeException e) {
                 // Dropping only the bad entry keeps the rest of the list usable - the same promise writeUuids()
                 // makes for id-less entries. Clearing the set would silently revoke every other player the owner
@@ -303,6 +339,18 @@ public final class AccessList {
                         + "tank's access list ({} entries kept)", i, key, target.size());
             }
         }
+//?} else {
+        /*ListTag list = tag.getListOrEmpty(key);
+        for (int i = 0; i < list.size(); i++) {
+            Optional<int[]> raw = list.getIntArray(i);
+            if (raw.isPresent() && raw.get().length == 4) {
+                target.add(UUIDUtil.uuidFromIntArray(raw.get()));
+            } else {
+                WaystoneXpPaymentMod.LOGGER.warn("Dropping malformed UUID entry #{} of '{}' while loading a payment "
+                        + "tank's access list ({} entries kept)", i, key, target.size());
+            }
+        }
+*///?}
     }
 
     private static void writeStrings(CompoundTag tag, String key, Set<String> values) {
@@ -314,6 +362,7 @@ public final class AccessList {
     }
 
     private static void readNamesInto(CompoundTag tag, String key, Set<String> target) {
+//? if <1.21.11 {
         ListTag list = tag.getList(key, Tag.TAG_STRING);
         for (int i = 0; i < list.size(); i++) {
             String value = list.getString(i);
@@ -321,6 +370,15 @@ public final class AccessList {
                 target.add(value);
             }
         }
+//?} else {
+        /*ListTag list = tag.getListOrEmpty(key);
+        for (int i = 0; i < list.size(); i++) {
+            String value = list.getStringOr(i, "");
+            if (!value.isBlank()) {
+                target.add(value);
+            }
+        }
+*///?}
     }
 
     @Nullable

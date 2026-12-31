@@ -1,14 +1,20 @@
 package com.olynk.waystonexppayment.auth;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+//? if <1.21.11 {
 import com.mojang.authlib.GameProfile;
+//?}
 
 import net.minecraft.server.MinecraftServer;
+//? if <1.21.11 {
 import net.minecraft.server.players.GameProfileCache;
+import java.util.Optional;
+//?} else {
+/*import net.minecraft.server.players.NameAndId;
+*///?}
 
 /**
  * Names for a UUID the server has no live player object for.
@@ -34,12 +40,17 @@ public final class PlayerNames {
         if (server == null) {
             return null;
         }
+//? if <1.21.11 {
         GameProfileCache cache = server.getProfileCache();
         if (cache == null) {
             return null;
         }
         Optional<GameProfile> profile = cache.get(id);
         return profile.map(GameProfile::getName).filter(name -> !name.isBlank()).orElse(null);
+//?} else {
+        /*return server.services().nameToIdCache().get(id)
+                .map(NameAndId::name).filter(name -> !name.isBlank()).orElse(null);
+*///?}
     }
 
     /**

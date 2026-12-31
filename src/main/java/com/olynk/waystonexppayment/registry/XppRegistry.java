@@ -55,7 +55,12 @@ public final class XppRegistry {
 
     public static final Supplier<BlockEntityType<XpPaymentTankBlockEntity>> XP_PAYMENT_TANK_BE =
             BLOCK_ENTITY_TYPES.register("xp_payment_tank",
-                    () -> BlockEntityType.Builder.of(XpPaymentTankBlockEntity::new, XP_PAYMENT_TANK.get()).build(null));
+                    //? if <1.21.11 {
+                    () -> BlockEntityType.Builder.of(XpPaymentTankBlockEntity::new, XP_PAYMENT_TANK.get()).build(null)
+                    //?} else {
+                    /*() -> new BlockEntityType<>(XpPaymentTankBlockEntity::new, XP_PAYMENT_TANK.get())
+                    *///?}
+            );
 
     public static final Supplier<RecipeType<XpFluidRecipe>> XP_FLUID_RECIPE_TYPE = RECIPE_TYPES.register("xp_fluid",
             () -> new RecipeType<XpFluidRecipe>() {

@@ -37,6 +37,15 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+//? if >=1.21.11 {
+import net.minecraft.core.Direction;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+//?}
 
 /**
  * The payment tank: one shared fluid pool plus the access list that decides who may draw from it.
@@ -171,6 +180,55 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         return tank;
     }
 
+//? if >=1.21.11 {
+    /** Transfer-API view of the single-tank pool, for capabilities and pipes on 1.21.11+. */
+    public ResourceHandler<FluidResource> getResourceHandler(@Nullable Direction side) {
+        return new ResourceHandler<>() {
+            @Override
+            public int size() {
+                return 1;
+            }
+
+            @Override
+            public FluidResource getResource(int index) {
+                return index == 0 ? FluidResource.of(tank.getFluid()) : FluidResource.EMPTY;
+            }
+
+            @Override
+            public long getAmountAsLong(int index) {
+                return index == 0 ? tank.getFluidAmount() : 0;
+            }
+
+            @Override
+            public long getCapacityAsLong(int index, FluidResource resource) {
+                return index == 0 ? tank.getCapacity() : 0;
+            }
+
+            @Override
+            public boolean isValid(int index, FluidResource resource) {
+                return index == 0 && tank.isFluidValid(0, resource.toStack(1));
+            }
+
+            @Override
+            public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
+                if (index != 0 || amount <= 0 || resource.isEmpty()) {
+                    return 0;
+                }
+                return tank.fill(resource.toStack(amount), FluidAction.EXECUTE);
+            }
+
+            @Override
+            public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
+                FluidStack current = tank.getFluid();
+                if (index != 0 || amount <= 0 || current.isEmpty() || !resource.matches(current)) {
+                    return 0;
+                }
+                return tank.drain(Math.min(amount, current.getAmount()), FluidAction.EXECUTE).getAmount();
+            }
+        };
+    }
+//?}
+
     public FluidTank getTank() {
         return tank;
     }
@@ -245,15 +303,12 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
      * is exactly how they drifted apart.
      */
     public boolean canEditOrOp(Player player) {
-        return editAllowed(canEdit(player), player.hasPermissions(2));
-    }
-
-    /**
-     * The rule without a player to ask, so its truth table is testable without a level: whoever the tank admits,
-     * or an operator's escape hatch.
-     */
-    static boolean editAllowed(boolean ownerOrTeamMate, boolean operator) {
-        return ownerOrTeamMate || operator;
+//? if <1.21.11 {
+        return EditRights.editAllowed(canEdit(player), player.hasPermissions(2));
+//?} else {
+        /*return EditRights.editAllowed(canEdit(player),
+                player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER));
+*///?}
     }
 
     /** XP value of the whole tank, at the rates currently configured for its fluid. */
@@ -286,6 +341,7 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         return tank.fill(stack, IFluidHandler.FluidAction.EXECUTE);
     }
 
+//? if <1.21.11 {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
@@ -333,6 +389,47 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
         // here would write the empty read-back over the row that holds the real contents.
         hydrate();
     }
+//?} else {
+    /*@Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        // WHY the fluid is mirrored here although the ledger owns it: `/data get block` is the only way an operator
+        // can read a tank's contents from inside the game, and the test procedures verify fills, capacity trimming
+        // and save round trips with it. A tag without the fluid makes the tank unreadable in play.
+        //
+        // It stays a mirror and never an authority: a ledger row wins on load (see reconcileWithLedger), so a second
+        // copy cannot resurrect contents a payment already spent - the reason the two-writer rule existed is the
+        // load-time decision, and that decision is unchanged.
+        tank.serialize(output);
+        output.store("access", CompoundTag.CODEC, access.save());
+        if (ownerId != null) {
+            output.putIntArray(OWNER_ID, UUIDUtil.uuidToIntArray(ownerId));
+        }
+        if (!ownerName.isEmpty()) {
+            output.putString(OWNER_NAME, ownerName);
+        }
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        // A read that fails halfway leaves a tank holding neither its old nor its new contents, and publishing
+        // that state would overwrite the ledger row that still knows the truth.
+        loading = true;
+        try {
+            tank.deserialize(input);
+            canonicaliseLoadedFluid();
+            clampLoadedPoolToCapacity();
+        } finally {
+            loading = false;
+        }
+        input.read("access", CompoundTag.CODEC).map(AccessList::load).ifPresent(list -> access = list);
+        int[] owner = input.getIntArray(OWNER_ID).orElse(null);
+        ownerId = owner != null && owner.length == 4 ? UUIDUtil.uuidFromIntArray(owner) : null;
+        ownerName = input.getStringOr(OWNER_NAME, "");
+        hydrate();
+    }
+*///?}
 
     /**
      * Takes this tank's contents from the ledger, or records the tag's contents when the ledger has no row yet.
@@ -402,7 +499,12 @@ public class XpPaymentTankBlockEntity extends BlockEntity {
             stored.setAmount(row.amountMb());
         } else {
             ResourceLocation id = ResourceLocation.tryParse(row.fluidId());
+//? if <1.21.11 {
             Fluid fluid = id == null ? null : BuiltInRegistries.FLUID.get(id);
+//?} else {
+            /*Fluid fluid = id == null ? null
+                    : BuiltInRegistries.FLUID.get(id).map(holder -> holder.value()).orElse(null);
+*///?}
             if (fluid == null || fluid == Fluids.EMPTY) {
                 // The fluid the ledger names is gone from this instance; its row cannot be honoured, so the
                 // loaded tank becomes the truth rather than the tank acquiring a fluid the game does not have.

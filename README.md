@@ -33,8 +33,8 @@
   <a href="https://github.com/0Lynk/Waystone-Xp-Payment/releases/latest">
     <img src="https://img.shields.io/github/v/release/0Lynk/Waystone-Xp-Payment?label=release" alt="Latest release">
   </a>
-  <img src="https://img.shields.io/badge/Minecraft-1.21.1-informational" alt="Minecraft 1.21.1">
-  <img src="https://img.shields.io/badge/NeoForge-21.1.x-informational" alt="NeoForge 21.1.x">
+  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%201.21.11-informational" alt="Minecraft 1.20.1, 1.21.1 and 1.21.11">
+  <img src="https://img.shields.io/badge/Loaders-Forge%2047.x%20%7C%20NeoForge%2021.x-informational" alt="Forge 47.x and NeoForge 21.x">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
   </a>
@@ -89,16 +89,20 @@ another mod can be priced without waiting for a new release of this one.
 <!-- SUPPORTED VERSIONS -->
 ## Supported Versions
 
-| Minecraft | Waystone XP Payment | Support Status |
-|-----------|---------------------|----------------|
-| 1.21.1    | 1.0.x               | ✅             |
-| 1.20.x    | —                   | ❌             |
-| other     | —                   | ❌             |
+| Minecraft | Loader           | Waystone XP Payment | Support Status |
+|-----------|------------------|---------------------|----------------|
+| 1.20.1    | Forge 47.x       | 1.0.x               | ✅             |
+| 1.21.1    | NeoForge 21.1.x  | 1.0.x               | ✅             |
+| 1.21.11   | NeoForge 21.11.x | 1.0.x               | ✅             |
+| 26.2      | NeoForge 26.2.x  | —                   | ❌ (port in progress) |
+| other     | —                | —                   | ❌             |
 
-- ✅ - In support; the active version, receiving all fixes and features.
-- ❌ - Not supported; no build exists for this version.
+- ✅ - Supported by this multi-version branch; builds and unit tests pass for this line.
+- ❌ - Not supported yet; no working build exists for this version.
 
-The mod targets NeoForge **21.1.x** and Waystones **21.1.45 or newer** (built and tested against 21.1.45).
+The mod targets Forge **47.x** (47.2+, built against 47.4.0) on 1.20.1 and NeoForge **21.1.x / 21.11.x** on
+1.21.1 / 1.21.11, with Waystones **14.1.0+ / 21.1.45+ / 21.11.9+** respectively (built against 14.1.21+1.20.1,
+21.1.46+1.21.1 and 21.11.9).
 
 <!-- GETTING STARTED -->
 ## Getting Started
@@ -112,8 +116,10 @@ The mod targets NeoForge **21.1.x** and Waystones **21.1.45 or newer** (built an
 - **Optional integration**: [FTB Teams](https://www.curseforge.com/minecraft/mc-mods/ftb-teams-forge), for per-team
   access lists.
 
-Install NeoForge 21.1.x for Minecraft 1.21.1, then [Waystones](https://modrinth.com/mod/waystones) 21.1.45 or newer
-(Balm comes with it), then drop `waystone_xp_payment-<version>.jar` from
+Install the loader for your Minecraft version — Forge 47.x for 1.20.1, NeoForge 21.1.x for 1.21.1, or NeoForge
+21.11.x for 1.21.11 — then the matching [Waystones](https://modrinth.com/mod/waystones) build (minimum 14.1.0 on
+1.20.1, 21.1.45 on 1.21.1, 21.11.9 on 1.21.11; Balm comes with it), then drop
+`waystone_xp_payment-<version>+mc<minecraft>.jar` from
 [releases](https://github.com/0Lynk/Waystone-Xp-Payment/releases/latest) into your `mods` folder.
 
 Both sides must install it. The client jar draws the tank screen, the tooltips and the unavailable teleport entries; the server jar settles the cost.
@@ -130,9 +136,11 @@ Both sides must install it. The client jar draws the tank screen, the tooltips a
 
 ### For Server Owners
 
-Tank contents are stored once, in `world/data/waystone_xp_payment_ledger.dat` (plus a `_mirror.dat` copy written at the
-same time). That file is what a payment charges, so back it up together with the world: it is the only place a tank's
-fluid lives — a copied region file alone does not carry it.
+Tank contents are owned by a ledger at `world/data/waystone_xp_payment_ledger.dat`, with a `_mirror.dat` recovery
+copy written at the same time. The ledger is what a payment charges and what loads a tank, so back it up together with
+the world. Since 1.0.3 the block entity's saved tag also carries a `Fluid` mirror for `/data` inspection and for
+migrating pre-ledger worlds, but that copy is not authoritative: a ledger row wins on load, so editing or copying the
+block tag does not change what a payment charges.
 
 `config/waystone_xp_payment-common.toml`:
 
@@ -207,14 +215,15 @@ When you click a destination, the cost is settled in this order:
 3. if the destination tank still cannot cover that shortfall, the player pays the rest out of their own XP;
 4. if that is still not enough, the teleport is cancelled and **neither XP nor fluid is consumed**.
 
-Entries in the destination list are greyed out ahead of time when the tank cannot cover the trip, and the tooltip says
-how much the tank covers and how much the trip needs. The server re-checks everything when you click, so a stale
-reading can only cost you a refused teleport, never a wrong charge.
+Entries in the destination list are greyed out ahead of time when the available tanks plus the player's own XP cannot
+cover the trip, and the tooltip shows how much the tanks cover and how much the trip needs. The server re-checks
+everything when you click, so a stale reading can only get the teleport refused, never cause a wrong charge.
 
-If the tank under the source is empty or missing, the mod looks for a tank under the destination — that is what the
-`remoteDestinationPayments` setting is for, since the destination chunk is usually not loaded when you are standing at
-the source. Nothing is loaded to answer that: the server keeps a ledger with one row per tank position, so the
-destination tank can be quoted and charged from its last recorded contents.
+When the source tank is empty or cannot cover the full fare, the destination tank pays the shortfall — but only while
+`remoteDestinationPayments` is enabled. Since the destination chunk is usually not loaded while you stand at the
+source, the mod does not load it to answer that: the server keeps a ledger with one row per tank position, so the
+destination tank is quoted and charged from its last recorded contents. With the setting disabled, only the source
+tank and the player's own XP can pay.
 
 The quote you see and the amount that is charged come from the same server-side numbers, delivered over a subscription
 while the screen is open. A tank drained by a pipe greys its entry out within a second, and a tank refilled behind your
@@ -253,8 +262,10 @@ The operator right is separate from ownership: it works regardless of who owns t
 <!-- COMPATIBILITY -->
 ## Compatibility
 
-- The tank exposes the standard NeoForge `Capabilities.FluidHandler.BLOCK`, so pipes and tanks from any tech mod
-  (Create, Mekanism, Thermal, …) can fill it without a per-mod integration.
+- The tank exposes the standard block fluid-handler capability for its loader line: `ForgeCapabilities.FLUID_HANDLER`
+  on 1.20.1 Forge, `Capabilities.FluidHandler.BLOCK` on 1.21.1 NeoForge, and `Capabilities.Fluid.BLOCK` (the transfer
+  API) on 1.21.11 NeoForge. Pipes and tanks from tech mods (Create, Mekanism, Thermal, …) can fill it without a per-mod
+  integration.
 - The tank holds a single fluid at a time; a fluid that is not declared as experience is rejected.
 - Fluids that declare a light level light the room around the tank; fluids that do not stay unlit.
 - XP **level** requirements (`ExperienceLevelRequirement` in Waystones' `warpRequirements`) are not covered by the
@@ -264,10 +275,11 @@ The operator right is separate from ownership: it works regardless of who owns t
 ## Building From Source
 
 ```bash
-./gradlew build        # jar in build/libs
-./gradlew test         # unit tests only
-./gradlew runServer    # dev server smoke test (needs an eula.txt in run/)
-./gradlew runClient
+# Substitute 1.20.1 or 1.21.11 for 1.21.1 to build another supported line.
+./gradlew :1.21.1:build             # jar in versions/1.21.1/build/libs
+./gradlew :core:test :1.21.1:test   # unit tests only
+./gradlew :1.21.1:runServer         # dev server smoke test (needs an eula.txt in run/)
+./gradlew :1.21.1:runClient
 ```
 
 The build is offline-friendly: `GRADLE_USER_HOME` may point at a pre-populated cache and `--offline` works.
@@ -280,7 +292,8 @@ Issues and pull requests are welcome, especially from modpack developers who mea
 Before opening a pull request:
 
 1. Open an issue first for anything larger than a typo, so the approach can be agreed on.
-2. Run `./gradlew build`; it must pass, including the unit tests.
+2. Run `./gradlew :<minecraft>:build` for every line you touched (for example `./gradlew :1.21.1:build`); it must
+   pass, including the unit tests.
 3. Keep the change self-contained: one branch, one pull request, one entry in `docs/变更记录/`.
 4. Do not commit to `main`.
 
@@ -296,9 +309,9 @@ The project uses a fixed AI-assisted development workflow with explicit quality 
 **Roles.** The repository owner makes every design and acceptance decision. The AI coding agent (DeepSeek Harness)
 writes code, documentation and commit messages. Nothing merges without the owner reviewing it first.
 
-**Code quality constraints.** A change has to pass four gates before it can merge: compilation, unit tests (26 suites,
-164 tests today, including the two guards above), an RCON smoke test on a development server, and playtesting in a real
-modpack. Failing any gate rejects the merge; "merge now, fix later" is not an option here.
+**Code quality constraints.** A change has to pass four gates before it can merge: compilation, unit tests (23 suites
+and 138 tests on 1.21.1/1.21.11, 132 on 1.20.1, including the two guards above), an RCON smoke test on a development
+server, and playtesting in a real modpack. Failing any gate rejects the merge; "merge now, fix later" is not an option here.
 
 **Project management discipline.** Commits are atomic and use conventional prefixes, and documentation is updated in
 the same change as the code it describes. Design and acceptance stay human decisions; the AI implements, and a human

@@ -38,7 +38,11 @@ public class WaystoneButtonClientMixin {
     @Final
     private WarpRequirement warpRequirement;
 
+    //? if <1.21.11 {
     @Inject(method = "renderWidget", at = @At("HEAD"))
+    //?} else {
+    @Inject(method = "renderContents", at = @At("HEAD"))
+    //?}
     private void xpp$applyPaymentState(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks,
                                        CallbackInfo callback) {
         if (!(warpRequirement instanceof ClientFluidPaymentRequirement requirement)) {

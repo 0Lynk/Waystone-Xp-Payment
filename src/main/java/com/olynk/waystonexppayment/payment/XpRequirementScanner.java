@@ -1,5 +1,6 @@
 package com.olynk.waystonexppayment.payment;
 
+//? if !legacy {
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -109,3 +110,4 @@ public final class XpRequirementScanner {
         return false;
     }
 }
+//?}

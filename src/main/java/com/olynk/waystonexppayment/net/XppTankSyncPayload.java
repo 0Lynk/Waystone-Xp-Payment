@@ -3,15 +3,17 @@ package com.olynk.waystonexppayment.net;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
-
 import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+//? if !legacy {
+import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+//?}
 
 /**
  * Server to client: what the requested tank slots hold now.
@@ -25,7 +27,10 @@ import net.minecraft.resources.ResourceLocation;
  * access list it was never sent. A slot that reports {@code mayPay == false} must not be offered as paying.
  */
 public record XppTankSyncPayload(ResourceLocation dimension, List<Entry> entries)
-        implements CustomPacketPayload {
+        //? if !legacy {
+        implements CustomPacketPayload
+        //?}
+{
 
     /** One watched slot. {@code present == false} means the slot holds no payment tank. */
     public record Entry(BlockPos pos, boolean present, int poolXp, int xpPerBucketMilli, boolean mayPay,
@@ -45,34 +50,41 @@ public record XppTankSyncPayload(ResourceLocation dimension, List<Entry> entries
 
     private static final String NAME = "tank_sync";
 
+    //? if !legacy {
     public static final CustomPacketPayload.Type<XppTankSyncPayload> TYPE =
             new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(WaystoneXpPaymentMod.MOD_ID, NAME));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, XppTankSyncPayload> STREAM_CODEC =
-            StreamCodec.of((buffer, payload) -> {
-                buffer.writeResourceLocation(payload.dimension());
-                buffer.writeVarInt(payload.entries().size());
-                for (Entry entry : payload.entries()) {
-                    buffer.writeBlockPos(entry.pos());
-                    buffer.writeBoolean(entry.present());
-                    buffer.writeVarInt(entry.poolXp());
-                    buffer.writeVarInt(entry.xpPerBucketMilli());
-                    buffer.writeBoolean(entry.mayPay());
-                    buffer.writeVarLong(entry.revision());
-                }
-            }, buffer -> {
-                ResourceLocation dimension = buffer.readResourceLocation();
-                int size = buffer.readVarInt();
-                if (size < 0 || size > MAX_ENTRIES) {
-                    throw new DecoderException("Tank sync entry count out of range: " + size);
-                }
-                List<Entry> entries = new ArrayList<>(size);
-                for (int i = 0; i < size; i++) {
-                    entries.add(new Entry(buffer.readBlockPos(), buffer.readBoolean(), buffer.readVarInt(),
-                            buffer.readVarInt(), buffer.readBoolean(), buffer.readVarLong()));
-                }
-                return new XppTankSyncPayload(dimension, List.copyOf(entries));
-            });
+            StreamCodec.of((buffer, payload) -> payload.write(buffer), XppTankSyncPayload::read);
+    //?}
+
+    /** Writes the payload body; shared by the modern codec and the legacy envelope. */
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeResourceLocation(dimension);
+        buffer.writeVarInt(entries.size());
+        for (Entry entry : entries) {
+            buffer.writeBlockPos(entry.pos());
+            buffer.writeBoolean(entry.present());
+            buffer.writeVarInt(entry.poolXp());
+            buffer.writeVarInt(entry.xpPerBucketMilli());
+            buffer.writeBoolean(entry.mayPay());
+            buffer.writeVarLong(entry.revision());
+        }
+    }
+
+    public static XppTankSyncPayload read(FriendlyByteBuf buffer) {
+        ResourceLocation dimension = buffer.readResourceLocation();
+        int size = buffer.readVarInt();
+        if (size < 0 || size > MAX_ENTRIES) {
+            throw new DecoderException("Tank sync entry count out of range: " + size);
+        }
+        List<Entry> entries = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            entries.add(new Entry(buffer.readBlockPos(), buffer.readBoolean(), buffer.readVarInt(),
+                    buffer.readVarInt(), buffer.readBoolean(), buffer.readVarLong()));
+        }
+        return new XppTankSyncPayload(dimension, List.copyOf(entries));
+    }
 
     public static XppTankSyncPayload of(ResourceLocation dimension, List<Entry> entries) {
         if (entries.size() > MAX_ENTRIES) {
@@ -81,8 +93,10 @@ public record XppTankSyncPayload(ResourceLocation dimension, List<Entry> entries
         return new XppTankSyncPayload(dimension, List.copyOf(entries));
     }
 
+    //? if !legacy {
     @Override
     public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
+    //?}
 }

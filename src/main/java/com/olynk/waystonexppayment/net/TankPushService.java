@@ -16,7 +16,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Keeps each client's copy of the tank slots it watches in step with {@link TankLedger}.
@@ -55,7 +54,7 @@ public final class TankPushService {
                     : entry(row, player));
         }
         if (!entries.isEmpty()) {
-            PacketDistributor.sendToPlayer(player, XppTankSyncPayload.of(payload.dimension(), entries));
+            XppNetwork.sendToPlayer(player, XppTankSyncPayload.of(payload.dimension(), entries));
         }
     }
 
@@ -82,7 +81,7 @@ public final class TankPushService {
                 batches.computeIfAbsent(change.dimension(), dimension -> new ArrayList<>()).add(entry);
             }
             for (Map.Entry<ResourceLocation, List<XppTankSyncPayload.Entry>> batch : batches.entrySet()) {
-                PacketDistributor.sendToPlayer(player, XppTankSyncPayload.of(batch.getKey(), batch.getValue()));
+                XppNetwork.sendToPlayer(player, XppTankSyncPayload.of(batch.getKey(), batch.getValue()));
             }
         }
     }

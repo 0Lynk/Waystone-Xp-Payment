@@ -4,15 +4,15 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
-import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
-
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.FriendlyByteBuf;
+//? if !legacy {
+import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+//?}
 
 /**
  * Client -> server request to change a tank's access list (and to re-request its state or its team members).
@@ -25,7 +25,11 @@ import net.minecraft.resources.ResourceLocation;
  * travel on, and without it a reply to an earlier request cannot be told apart from this one's.
  */
 public record XppAccessPayload(BlockPos pos, Action action, @Nullable Mode mode, @Nullable UUID target,
-                               String label, long requestId) implements CustomPacketPayload {
+                               String label, long requestId)
+        //? if !legacy {
+        implements CustomPacketPayload
+        //?}
+{
 
     public enum Action {
         SET_MODE,
@@ -55,30 +59,36 @@ public record XppAccessPayload(BlockPos pos, Action action, @Nullable Mode mode,
      */
     public static final UUID NO_TARGET = new UUID(0L, 0L);
 
+    //? if !legacy {
     public static final CustomPacketPayload.Type<XppAccessPayload> TYPE =
             new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(
                     WaystoneXpPaymentMod.MOD_ID, "tank_access"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, XppAccessPayload> STREAM_CODEC = StreamCodec.of(
-            (buffer, payload) -> {
-                buffer.writeBlockPos(payload.pos());
-                buffer.writeEnum(payload.action());
-                writeMode(buffer, payload.mode());
-                buffer.writeBoolean(payload.target() != null);
-                if (payload.target() != null) {
-                    UUIDUtil.STREAM_CODEC.encode(buffer, payload.target());
-                }
-                buffer.writeUtf(XppWireLimits.text(payload.label()), XppWireLimits.MAX_TEXT_BYTES);
-                buffer.writeLong(payload.requestId());
-            },
-            buffer -> {
-                BlockPos pos = buffer.readBlockPos();
-                Action action = buffer.readEnum(Action.class);
-                Mode mode = readMode(buffer);
-                UUID target = buffer.readBoolean() ? UUIDUtil.STREAM_CODEC.decode(buffer) : NO_TARGET;
-                return new XppAccessPayload(pos, action, mode, target,
-                        buffer.readUtf(XppWireLimits.MAX_TEXT_BYTES), buffer.readLong());
-            });
+            (buffer, payload) -> payload.write(buffer), XppAccessPayload::read);
+    //?}
+
+    /** Writes the payload body; shared by the modern codec and the legacy envelope. */
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeBlockPos(pos);
+        buffer.writeEnum(action);
+        writeMode(buffer, mode);
+        buffer.writeBoolean(target != null);
+        if (target != null) {
+            XppNetwork.writeUuid(buffer, target);
+        }
+        buffer.writeUtf(XppWireLimits.text(label), XppWireLimits.MAX_TEXT_BYTES);
+        buffer.writeLong(requestId);
+    }
+
+    public static XppAccessPayload read(FriendlyByteBuf buffer) {
+        BlockPos pos = buffer.readBlockPos();
+        Action action = buffer.readEnum(Action.class);
+        Mode mode = readMode(buffer);
+        UUID target = buffer.readBoolean() ? XppNetwork.readUuid(buffer) : NO_TARGET;
+        return new XppAccessPayload(pos, action, mode, target,
+                buffer.readUtf(XppWireLimits.MAX_TEXT_BYTES), buffer.readLong());
+    }
 
     /**
      * Writes the mode slot: a presence flag plus the value.
@@ -98,8 +108,10 @@ public record XppAccessPayload(BlockPos pos, Action action, @Nullable Mode mode,
         return buffer.readBoolean() ? buffer.readEnum(Mode.class) : null;
     }
 
+    //? if !legacy {
     @Override
     public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
+    //?}
 }

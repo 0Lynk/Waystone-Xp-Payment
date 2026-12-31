@@ -14,8 +14,10 @@ import javax.annotation.Nullable;
 import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 
 import net.minecraft.core.BlockPos;
+//? if !legacy {
 //? if <1.21.11 {
 import net.minecraft.core.HolderLookup;
+//?}
 //?}
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -33,10 +35,11 @@ import net.minecraft.world.level.saveddata.SavedData;
  * The contents of every payment tank this server has seen, saved once per world.
  *
  * <p>WHY this is the record and the block entity is not: a tank can pay for a trip while its chunk is not
- * loaded, and the block entity holding the saved NBT is then not in memory to be corrected. The tank's saved tag
- * therefore no longer carries the fluid at all - this file is the only durable copy, so the two cannot disagree
- * after an interrupted save. The block entity publishes into the ledger whenever it changes and re-hydrates from
- * it when it loads.
+ * loaded, and the block entity holding the saved NBT is then not in memory to be corrected. Since 1.0.3 the
+ * tank's saved tag also carries a {@code Fluid} mirror (so operators can read it with {@code /data} and a world
+ * saved before the ledger existed is not lost), but that copy is never authoritative: a ledger row wins on load
+ * and the block entity re-hydrates from it. The tag mirror only seeds a row when the ledger has none. The block
+ * entity publishes into the ledger whenever it changes, so the two cannot disagree after an interrupted save.
  *
  * <p>The {@code revision} counter is what makes the copy the client holds safe to trust: a row carries the
  * revision it changed at, and a message carrying an older revision is dropped. Without it a full sync racing a
@@ -119,15 +122,20 @@ public final class TankLedger extends SavedData {
 
     public static TankLedger get(MinecraftServer server) {
         var storage = server.overworld().getDataStorage();
-//? if <1.21.11 {
+//? if legacy {
+        TankLedger primary = storage.computeIfAbsent(TankLedger::load, TankLedger::new, DATA_NAME);
+        TankLedger copy = storage.computeIfAbsent(TankLedger::load, TankLedger::new, DATA_NAME + MIRROR_SUFFIX);
+//?} else {
+        //? if <1.21.11 {
         TankLedger primary = storage.computeIfAbsent(
                 new SavedData.Factory<>(TankLedger::new, TankLedger::load), DATA_NAME);
         TankLedger copy = storage.computeIfAbsent(
                 new SavedData.Factory<>(TankLedger::new, TankLedger::load), DATA_NAME + MIRROR_SUFFIX);
-//?} else {
+        //?} else {
         /*TankLedger primary = storage.computeIfAbsent(DATA_TYPE);
         TankLedger copy = storage.computeIfAbsent(MIRROR_TYPE);
-*///?}
+        *///?}
+//?}
         primary.adoptNewer(copy);
         return primary;
     }
@@ -266,7 +274,29 @@ public final class TankLedger extends SavedData {
     }
 
 //? if <1.21.11 {
+    //? if legacy {
     @Override
+    public CompoundTag save(CompoundTag tag) {
+        ListTag list = new ListTag();
+        for (Row row : rows.values()) {
+            CompoundTag entry = new CompoundTag();
+            entry.putString(TAG_DIMENSION, row.dimension().toString());
+            entry.putLong(TAG_POS, row.pos().asLong());
+            entry.putString(TAG_FLUID, row.fluidId());
+            entry.putInt(TAG_AMOUNT, row.amountMb());
+            entry.put(TAG_ACCESS, row.access().copy());
+            entry.putLong(TAG_REVISION, row.revision());
+            list.add(entry);
+        }
+        tag.put(TAG_ROWS, list);
+        tag.putLong(TAG_REVISION, revision);
+        if (mirror != null) {
+            mirror.receive(this);
+        }
+        return tag;
+    }
+    //?} else {
+    /*@Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
         for (Row row : rows.values()) {
@@ -286,6 +316,7 @@ public final class TankLedger extends SavedData {
         }
         return tag;
     }
+    *///?}
 //?}
 
     /** Copies this ledger's rows into the mirror and asks for the mirror to be written too. */
@@ -296,8 +327,8 @@ public final class TankLedger extends SavedData {
         setDirty();
     }
 //? if <1.21.11 {
-
-    public static TankLedger load(CompoundTag tag, HolderLookup.Provider registries) {
+    //? if legacy {
+    public static TankLedger load(CompoundTag tag) {
         TankLedger ledger = new TankLedger();
         ledger.revision = tag.getLong(TAG_REVISION);
         ListTag list = tag.getList(TAG_ROWS, Tag.TAG_COMPOUND);
@@ -315,6 +346,26 @@ public final class TankLedger extends SavedData {
         }
         return ledger;
     }
+    //?} else {
+    /*public static TankLedger load(CompoundTag tag, HolderLookup.Provider registries) {
+        TankLedger ledger = new TankLedger();
+        ledger.revision = tag.getLong(TAG_REVISION);
+        ListTag list = tag.getList(TAG_ROWS, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompound(i);
+            ResourceLocation dimension = ResourceLocation.tryParse(entry.getString(TAG_DIMENSION));
+            if (dimension == null) {
+                continue;
+            }
+            BlockPos pos = BlockPos.of(entry.getLong(TAG_POS));
+            Row row = new Row(dimension, pos, entry.getString(TAG_FLUID), entry.getInt(TAG_AMOUNT),
+                    entry.getCompound(TAG_ACCESS), entry.getLong(TAG_REVISION));
+            ledger.rows.put(key(dimension, pos), row);
+            ledger.revision = Math.max(ledger.revision, row.revision());
+        }
+        return ledger;
+    }
+    *///?}
 //?} else {
     /*private CompoundTag toTag() {
         CompoundTag tag = new CompoundTag();

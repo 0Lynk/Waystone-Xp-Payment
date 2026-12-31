@@ -12,6 +12,7 @@ import org.lwjgl.glfw.GLFW;
 
 import com.olynk.waystonexppayment.fluid.XpRate;
 import com.olynk.waystonexppayment.menu.XpPaymentTankMenu;
+import com.olynk.waystonexppayment.net.XppNetwork;
 import com.olynk.waystonexppayment.net.XppAccessPayload;
 import com.olynk.waystonexppayment.net.XppMembersPayload;
 import com.olynk.waystonexppayment.net.XppMembersStatus;
@@ -19,6 +20,7 @@ import com.olynk.waystonexppayment.net.XppStatePayload;
 
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 //? if >=1.21.11 {
@@ -27,13 +29,10 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
-//? if <1.21.11 {
-import net.neoforged.neoforge.network.PacketDistributor;
-//?} else {
-/*import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+//? if >=1.21.11 {
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-*///?}
+//?}
 
 /**
  * Screen for the payment tank: the pool on top, the access list - or the picker, or a team's members - below.
@@ -182,6 +181,11 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
     /** Vanilla sprite reused as the team icon; the player icon is a filled square drawn with {@code fill}. */
     private static final ResourceLocation TEAM_ICON =
             ResourceLocation.withDefaultNamespace("container/enchanting_table/level_1");
+//? if legacy {
+    // 1.20.1 has no GUI sprite atlas lookup; the same level-1 icon lives in the enchanting table sheet.
+    private static final ResourceLocation ENCHANTING_TABLE_TEXTURE =
+            ResourceLocation.withDefaultNamespace("textures/gui/container/enchanting_table.png");
+//?}
 
     /** Which of the two row sources fills the row area. */
     private enum View {
@@ -268,15 +272,15 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
                         ? XppAccessPayload.Mode.BLACKLIST
                         : XppAccessPayload.Mode.WHITELIST)));
         this.modeButton.setPosition(leftPos + 8, topPos + 54);
-        this.modeButton.setSize(84, 20);
+        sizeButton(this.modeButton, 84, 20);
         this.addMeButton = addRenderableWidget(new AccessButton(Component.translatable("access.add_me"),
                 COLOR_PLAYER, button -> addSelf()));
         this.addMeButton.setPosition(leftPos + 96, topPos + 54);
-        this.addMeButton.setSize(72, 20);
+        sizeButton(this.addMeButton, 72, 20);
         this.addTeamsButton = addRenderableWidget(new AccessButton(Component.translatable("access.add_team"),
                 COLOR_TEAM, button -> addOwnTeams()));
         this.addTeamsButton.setPosition(leftPos + 176, topPos + 54);
-        this.addTeamsButton.setSize(72, 20);
+        sizeButton(this.addTeamsButton, 72, 20);
 
         this.searchBox = new EditBox(font, leftPos + 14, topPos + 87, 228, 9,
                 Component.translatable("access.picker.hint"));
@@ -293,7 +297,7 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
         this.backButton = addRenderableWidget(new AccessButton(Component.translatable("access.members.back"),
                 COLOR_MUTED, button -> showList(), "<"));
         this.backButton.setPosition(leftPos + BACK_X, topPos + BACK_Y);
-        this.backButton.setSize(BACK_SIZE, BACK_SIZE);
+        sizeButton(this.backButton, BACK_SIZE, BACK_SIZE);
 
         headerButtons.clear();
         headerButtons.add(modeButton);
@@ -592,7 +596,7 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
     private void send(XppAccessPayload.Action action, @Nullable XppAccessPayload.Mode mode,
                       @Nullable UUID target, String label, long requestId) {
         if (state != null) {
-            PacketDistributor.sendToServer(
+            XppNetwork.sendToServer(
                     new XppAccessPayload(state.pos(), action, mode, target, label, requestId));
         }
     }
@@ -779,7 +783,11 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
 
         String fluidName = state == null || state.fluid().isEmpty()
                 ? ""
+                //? if legacy {
+                : state.fluid().getDisplayName().getString();
+                //?} else {
                 : state.fluid().getHoverName().getString();
+                //?}
         int amount = state == null || state.fluid().isEmpty() ? 0 : state.fluid().getAmount();
         int capacity = state == null ? 0 : state.capacityOrDefault();
         guiGraphics.drawString(font, fluidName + "  " + amount + " / " + capacity + " mB",
@@ -969,7 +977,11 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
         guiGraphics.fill(ROW_LEFT, y, ROW_LEFT + 3, y + 20, entry.team ? COLOR_TEAM : COLOR_PLAYER);
 
         if (entry.team) {
+            //? if legacy {
+            guiGraphics.blit(ENCHANTING_TABLE_TEXTURE, ICON_LEFT, y + 6, 8, 8, 0.0F, 223.0F, 16, 16, 256, 256);
+            //?} else {
             guiGraphics.blitSprite(TEAM_ICON, ICON_LEFT, y + 6, 8, 8);
+            //?}
         } else {
             guiGraphics.fill(ICON_LEFT, y + 6, ICON_LEFT + 8, y + 14, COLOR_PLAYER);
         }
@@ -1790,8 +1802,13 @@ private boolean pendingClickDoubleClick;
         refreshWidgets();
     }
 
+    //? if legacy {
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
+    //?} else {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    //?}
         if (menuOpen) {
             // Scrolling under an open menu would slide the row it is anchored to out from under it.
             closeMenu();
@@ -1806,7 +1823,11 @@ private boolean pendingClickDoubleClick;
                         rowCapacity());
                 return true;
             }
+            //? if legacy {
+            return super.mouseScrolled(mouseX, mouseY, scrollY);
+            //?} else {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+            //?}
         }
         int count = shownRows().size();
         if (count > rowCapacity() && scrollY != 0 && localX >= ROW_LEFT && localX < SCROLLBAR_X
@@ -1815,8 +1836,23 @@ private boolean pendingClickDoubleClick;
                     Math.min(count - rowCapacity(), scrollOffset - (int) Math.signum(scrollY)));
             return true;
         }
+        //? if legacy {
+        return super.mouseScrolled(mouseX, mouseY, scrollY);
+        //?} else {
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        //?}
     }
+
+    //? if legacy {
+    private static void sizeButton(AbstractWidget button, int width, int height) {
+        button.setWidth(width);
+        button.setHeight(height);
+    }
+    //?} else {
+    private static void sizeButton(AbstractWidget button, int width, int height) {
+        button.setSize(width, height);
+    }
+    //?}
 
     private static int clampOffset(int offset, int count, int capacity) {
         return Math.max(0, Math.min(Math.max(0, count - capacity), offset));

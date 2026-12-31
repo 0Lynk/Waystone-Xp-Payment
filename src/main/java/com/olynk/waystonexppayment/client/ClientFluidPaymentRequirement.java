@@ -1,5 +1,6 @@
 package com.olynk.waystonexppayment.client;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,7 +11,7 @@ import com.olynk.waystonexppayment.client.XppClientRequirements.TankSlot;
 import com.olynk.waystonexppayment.config.XppSettings;
 import com.olynk.waystonexppayment.fluid.XpRate;
 import com.olynk.waystonexppayment.net.XppTankSyncPayload;
-import com.olynk.waystonexppayment.payment.PoolQuote;
+import com.olynk.waystonexppayment.payment.PaymentChain;
 
 import net.blay09.mods.waystones.api.requirement.WarpRequirement;
 import net.minecraft.ChatFormatting;
@@ -61,11 +62,10 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
 
     @Override
     public boolean canAfford(Player player) {
-        // The server charges the source tank first, then the destination tank, then the player, so what matters
-        // here is the sum: two half-full tanks must not each be judged on their own and grey a payable trip.
-        int pools = totalPoolXp(player);
-        boolean tankBlocks = pools + player.totalExperience < costXp;
-        if (tankBlocks && !skipsPayment(player)) {
+        // The server charges the source tank first, then the destination tank, then the player; planning the same
+        // chain at each tank's own rate is what keeps two half-full tanks from greying a payable trip.
+        PaymentChain chain = PaymentChain.plan(costXp, sources(player), player.totalExperience);
+        if (!chain.affordable() && !skipsPayment(player)) {
             return false;
         }
         // Everything except the XP cost still has to hold (cooldowns, item costs, ...).
@@ -89,25 +89,23 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
      * "the tank is short" from "the player is short".
      */
     public String describeAffordability(Player player) {
-        int pools = totalPoolXp(player);
+        PaymentChain chain = PaymentChain.plan(costXp, sources(player), player.totalExperience);
         int held = player.totalExperience;
-        int shortfall = Math.max(0, costXp - pools - held);
-        return "tanks hold " + pools + " XP, player " + held + " XP, cost " + costXp + " XP"
-                + (shortfall == 0 ? "" : ", short " + shortfall + " XP");
+        return "tanks hold " + chain.xpFromTanks() + " XP, player " + held + " XP, cost " + costXp + " XP"
+                + (chain.missingXp() == 0 ? "" : ", short " + chain.missingXp() + " XP");
     }
 
     /**
-     * What the paying tank holds right now, from the loaded tank when this client has that chunk and from the
-     * server's last push when it does not.
+     * Every paying tank this client can read, in the order the server charges them.
      *
-     * <p>First slot with a paying tank holding something wins, which is the order the server pays in; an empty tank
-     * in the near slot therefore never shadows a full one two blocks down, and its zero is remembered only as the
-     * reading of last resort, so the hover line can still quote it.
+     * <p>Reads the block entity when its chunk is here - the same tank the server will drain - and falls back to
+     * the server's last revision-gated push for a tank whose chunk this client does not have. A slot with neither
+     * reading is left out: treating "nothing known" as "can pay" would let a click through to be refused, and
+     * treating it as "cannot pay" would grey an entry the player can afford out of their own experience.
      */
-    private TankSnapshot snapshot(Player player) {
+    private List<PaymentChain.Source> sources(Player player) {
         Level level = player.level();
-        Integer emptyPool = null;
-        XpRate emptyRate = null;
+        List<PaymentChain.Source> sources = new ArrayList<>();
         for (TankSlot slot : candidates) {
             Optional<XpRate> rate = Optional.empty();
             Integer pool = loadedPool(level, slot);
@@ -121,32 +119,9 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
             } else {
                 rate = loadedRate(level, slot);
             }
-            if (pool > 0) {
-                return TankSnapshot.reading(pool, rate.orElse(null));
-            }
-            if (emptyPool == null) {
-                emptyPool = pool;
-                emptyRate = rate.orElse(null);
-            }
+            sources.add(new PaymentChain.Source(slot.dimension() + "@" + slot.pos(), rate.orElse(null), pool));
         }
-        return emptyPool == null ? TankSnapshot.unknown() : TankSnapshot.reading(emptyPool, emptyRate);
-    }
-
-    /** Every paying tank's XP, summed; the order does not matter because the server only asks whether they cover it. */
-    private int totalPoolXp(Player player) {
-        Level level = player.level();
-        int total = 0;
-        for (TankSlot slot : candidates) {
-            Integer pool = loadedPool(level, slot);
-            if (pool == null) {
-                pool = XppTankMirror.paying(slot.dimension(), slot.pos())
-                        .map(XppTankSyncPayload.Entry::poolXp).orElse(null);
-            }
-            if (pool != null && pool > 0) {
-                total += pool;
-            }
-        }
-        return total;
+        return sources;
     }
     @Nullable
     private static Integer loadedPool(Level level, TankSlot slot) {
@@ -196,19 +171,19 @@ public final class ClientFluidPaymentRequirement implements WarpRequirement {
         if (costXp <= 0) {
             return;
         }
-        TankSnapshot snapshot = snapshot(player);
-        if (!snapshot.hasReading()) {
+        List<PaymentChain.Source> sources = sources(player);
+        if (sources.isEmpty()) {
             // No tank in reach: the delegate already printed the vanilla cost, and claiming a tank would pay for a
             // trip the server charges to the player's own XP.
             return;
         }
         tooltip.add(Component.translatable("gui.waystone_xp_payment.fluid_cost", costXp)
                 .withStyle(ChatFormatting.AQUA));
-        PoolQuote quote = PoolQuote.of(costXp, snapshot.poolXp(), snapshot.rate(), player.totalExperience);
+        PaymentChain chain = PaymentChain.plan(costXp, sources, player.totalExperience);
         // One sentence whatever the numbers are: a line that changes shape between "top up the tank" and "the fare
         // is beyond a full tank" reads like two different features.
-        tooltip.add(Component.translatable("gui.waystone_xp_payment.tank_cover", quote.xpFromTank(), costXp)
-                .withStyle(quote.affordable() ? ChatFormatting.GRAY : ChatFormatting.RED));
+        tooltip.add(Component.translatable("gui.waystone_xp_payment.tank_cover", chain.xpFromTanks(), costXp)
+                .withStyle(chain.affordable() ? ChatFormatting.GRAY : ChatFormatting.RED));
     }
 
     @Override

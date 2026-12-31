@@ -16,7 +16,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.server.ServerLifecycleHooks;
+//? if legacy {
+import net.minecraftforge.server.ServerLifecycleHooks;
+//?} else {
+/*import net.neoforged.neoforge.server.ServerLifecycleHooks;
+*///?}
 
 /**
  * FTB Teams resolver, driven entirely through reflection.

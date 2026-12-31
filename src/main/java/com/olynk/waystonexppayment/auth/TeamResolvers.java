@@ -5,7 +5,11 @@ import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 
-import net.neoforged.fml.ModList;
+//? if legacy {
+import net.minecraftforge.fml.ModList;
+//?} else {
+/*import net.neoforged.fml.ModList;
+*///?}
 
 /** Picks the team resolver once, based on which mods are loaded. */
 public final class TeamResolvers {

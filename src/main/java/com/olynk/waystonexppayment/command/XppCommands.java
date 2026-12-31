@@ -80,7 +80,11 @@ public final class XppCommands {
         AccessList access = tank.access();
         ctx.getSource().sendSuccess(() -> Component.translatable("commands.waystone_xp_payment.info.tank",
                 tank.getBlockPos().toShortString(),
+                //? if legacy {
+                tank.getTank().getFluid().getDisplayName(),
+                //?} else {
                 tank.getTank().getFluid().getHoverName(),
+                //?}
                 tank.getTank().getFluidAmount(),
                 tank.getTank().getCapacity(),
                 tank.poolXp(),

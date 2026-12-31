@@ -9,7 +9,9 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+//? if !legacy {
 import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
+//?}
 import com.olynk.waystonexppayment.auth.AccessList;
 import com.olynk.waystonexppayment.auth.PlayerNames;
 import com.olynk.waystonexppayment.auth.TeamResolver;
@@ -19,15 +21,19 @@ import com.olynk.waystonexppayment.config.XppSettings;
 
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.FriendlyByteBuf;
+//? if !legacy {
+import net.minecraft.resources.ResourceLocation;
+//?}
+import net.minecraft.server.level.ServerPlayer;
+//? if legacy {
+import net.minecraftforge.fluids.FluidStack;
+//?} else {
+/*import net.neoforged.neoforge.fluids.FluidStack;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.network.PacketDistributor;
+*///?}
 
 /**
  * Server -> client snapshot of everything the tank screen shows.
@@ -39,7 +45,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public record XppStatePayload(BlockPos pos, FluidStack fluid, int capacity, int poolXp, int xpPerBucketMilli,
                               boolean whitelist, boolean canEdit, String ownerName, List<Entry> candidatesPlayers,
                               List<Entry> candidatesTeams, List<Entry> entries, List<Entry> ownTeams)
-        implements CustomPacketPayload {
+        //? if !legacy {
+        implements CustomPacketPayload
+        //?}
+{
 
     /**
      * One row of the access list, in the order the screen shows it.
@@ -61,6 +70,7 @@ public record XppStatePayload(BlockPos pos, FluidStack fluid, int capacity, int 
      */
     public static final int MAX_ENTRIES = XppWireLimits.MAX_LIST;
 
+    //? if !legacy {
     public static final CustomPacketPayload.Type<XppStatePayload> TYPE =
             new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(
                     WaystoneXpPaymentMod.MOD_ID, "tank_state"));
@@ -69,37 +79,54 @@ public record XppStatePayload(BlockPos pos, FluidStack fluid, int capacity, int 
     // throws "Empty FluidStack not allowed" for an empty tank, which fails the packet and disconnects the
     // player (observed on a live client: empty tank + right click -> EncoderException -> lost connection).
     public static final StreamCodec<RegistryFriendlyByteBuf, XppStatePayload> STREAM_CODEC = StreamCodec.of(
-            (buffer, payload) -> {
-                buffer.writeBlockPos(payload.pos());
-                FluidStack.OPTIONAL_STREAM_CODEC.encode(buffer, payload.fluid());
-                buffer.writeVarInt(payload.capacity());
-                buffer.writeVarInt(payload.poolXp());
-                buffer.writeVarInt(payload.xpPerBucketMilli());
-                buffer.writeBoolean(payload.whitelist());
-                buffer.writeBoolean(payload.canEdit());
-                buffer.writeUtf(XppWireLimits.text(payload.ownerName()), XppWireLimits.MAX_TEXT_BYTES);
-                writeEntries(buffer, payload.candidatesPlayers());
-                writeEntries(buffer, payload.candidatesTeams());
-                writeEntries(buffer, payload.entries());
-                writeEntries(buffer, payload.ownTeams());
-            },
-            buffer -> new XppStatePayload(
-                    buffer.readBlockPos(),
-                    FluidStack.OPTIONAL_STREAM_CODEC.decode(buffer),
-                    buffer.readVarInt(),
-                    buffer.readVarInt(),
-                    buffer.readVarInt(),
-                    buffer.readBoolean(),
-                    buffer.readBoolean(),
-                    buffer.readUtf(64),
-                    readEntries(buffer),
-                    readEntries(buffer),
-                    readEntries(buffer),
-                    readEntries(buffer)));
+            (buffer, payload) -> payload.write(buffer), XppStatePayload::read);
 
     @Override
     public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
         return TYPE;
+    }
+    //?}
+
+    /** Writes the payload body; shared by the modern codec and the legacy envelope. */
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeBlockPos(pos);
+        //? if legacy {
+        // Presence flag first: Forge 47's packet form of an empty stack throws when written.
+        buffer.writeBoolean(!fluid.isEmpty());
+        if (!fluid.isEmpty()) {
+            fluid.writeToPacket(buffer);
+        }
+        //?} else {
+        /*FluidStack.OPTIONAL_STREAM_CODEC.encode((RegistryFriendlyByteBuf) buffer, fluid);
+        *///?}
+        buffer.writeVarInt(capacity);
+        buffer.writeVarInt(poolXp);
+        buffer.writeVarInt(xpPerBucketMilli);
+        buffer.writeBoolean(whitelist);
+        buffer.writeBoolean(canEdit);
+        buffer.writeUtf(XppWireLimits.text(ownerName), XppWireLimits.MAX_TEXT_BYTES);
+        writeEntries(buffer, candidatesPlayers);
+        writeEntries(buffer, candidatesTeams);
+        writeEntries(buffer, entries);
+        writeEntries(buffer, ownTeams);
+    }
+
+    public static XppStatePayload read(FriendlyByteBuf buffer) {
+        BlockPos pos = buffer.readBlockPos();
+        //? if legacy {
+        FluidStack fluid = buffer.readBoolean() ? FluidStack.readFromPacket(buffer) : FluidStack.EMPTY;
+        //?} else {
+        /*StreamCodec<RegistryFriendlyByteBuf, FluidStack> fluidCodec = FluidStack.OPTIONAL_STREAM_CODEC;
+        FluidStack fluid = fluidCodec.decode((RegistryFriendlyByteBuf) buffer);
+        *///?}
+        int capacity = buffer.readVarInt();
+        int poolXp = buffer.readVarInt();
+        int xpPerBucketMilli = buffer.readVarInt();
+        boolean whitelist = buffer.readBoolean();
+        boolean canEdit = buffer.readBoolean();
+        String ownerName = buffer.readUtf(64);
+        return new XppStatePayload(pos, fluid, capacity, poolXp, xpPerBucketMilli, whitelist, canEdit, ownerName,
+                readEntries(buffer), readEntries(buffer), readEntries(buffer), readEntries(buffer));
     }
 
     /** Builds and sends the current state of the tank to one player. */
@@ -134,7 +161,7 @@ public record XppStatePayload(BlockPos pos, FluidStack fluid, int capacity, int 
             own.add(new Entry(team.id(), team.name(), true, true));
         }
 
-        PacketDistributor.sendToPlayer(player, new XppStatePayload(pos, tank.getTank().getFluid(),
+        XppNetwork.sendToPlayer(player, new XppStatePayload(pos, tank.getTank().getFluid(),
                 tank.getTank().getCapacity(), tank.poolXp(), tank.xpPerBucketMilli(), access.isWhitelist(),
                 tank.canEditOrOp(player), tank.ownerName(), candidatePlayers(player), candidateTeams(),
                 entries, own));
@@ -214,7 +241,7 @@ public record XppStatePayload(BlockPos pos, FluidStack fluid, int capacity, int 
         for (Entry entry : capped) {
             buffer.writeBoolean(entry.id() != null);
             if (entry.id() != null) {
-                UUIDUtil.STREAM_CODEC.encode(buffer, entry.id());
+                XppNetwork.writeUuid(buffer, entry.id());
             }
             // 64 is a UTF-8 *byte* budget: a team name of 22 Chinese characters is already over it, and the
             // encode would throw on the sending side.
@@ -250,7 +277,7 @@ public record XppStatePayload(BlockPos pos, FluidStack fluid, int capacity, int 
         requireEntryCount(size);
         List<Entry> entries = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
-            UUID id = buffer.readBoolean() ? UUIDUtil.STREAM_CODEC.decode(buffer) : null;
+            UUID id = buffer.readBoolean() ? XppNetwork.readUuid(buffer) : null;
             entries.add(new Entry(id, buffer.readUtf(XppWireLimits.MAX_TEXT_BYTES), buffer.readBoolean(),
                     buffer.readBoolean()));
         }

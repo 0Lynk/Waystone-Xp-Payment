@@ -1,6 +1,10 @@
 package com.olynk.waystonexppayment.config;
 
-import net.neoforged.neoforge.common.ModConfigSpec;
+//? if legacy {
+import net.minecraftforge.common.ForgeConfigSpec;
+//?} else {
+/*import net.neoforged.neoforge.common.ModConfigSpec;
+*///?}
 
 /**
  * COMMON config spec. Values are never read directly by gameplay code: {@link XppSettings} keeps a
@@ -8,15 +12,28 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  */
 public final class XppConfig {
 
-    public static final ModConfigSpec SPEC;
+    //? if legacy {
+    public static final ForgeConfigSpec SPEC;
+
+    public static final ForgeConfigSpec.IntValue TANK_CAPACITY_MB;
+    public static final ForgeConfigSpec.BooleanValue ALLOW_BUCKET_INTERACTION;
+    public static final ForgeConfigSpec.BooleanValue REMOTE_DESTINATION_PAYMENTS;
+    public static final ForgeConfigSpec.BooleanValue SKIP_PAYMENT_IN_CREATIVE;
+    //?} else {
+    /*public static final ModConfigSpec SPEC;
 
     public static final ModConfigSpec.IntValue TANK_CAPACITY_MB;
     public static final ModConfigSpec.BooleanValue ALLOW_BUCKET_INTERACTION;
     public static final ModConfigSpec.BooleanValue REMOTE_DESTINATION_PAYMENTS;
     public static final ModConfigSpec.BooleanValue SKIP_PAYMENT_IN_CREATIVE;
+    *///?}
 
     static {
-        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        //? if legacy {
+        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        //?} else {
+        /*ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        *///?}
 
         builder.comment("Payment rules").push("payment");
 

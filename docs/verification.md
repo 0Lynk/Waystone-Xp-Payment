@@ -107,7 +107,7 @@ atlas.
 | step | command | result |
 |---|---|---|
 | full build incl. the unit tests (this is what CI runs) | `gradle build --offline` | **BUILD SUCCESSFUL in 6s** (`6 actionable tasks: 3 executed, 3 up-to-date`) |
-| unit tests | part of the same `gradle build` | **55 tests, 0 failures, 0 errors** (`build/test-results/test/*.xml`): `FluidRateTableTest` 17, `PendingRequestTest` 12, `ContextMenuLayoutTest` 11, `PaymentSplitTest` 8, `XppMembersStatusTest` 6, `MixinShadowPolicyTest` 1 |
+| unit tests | part of the same `gradle build` | **55 tests, 0 failures, 0 errors** (`build/test-results/test/*.xml`): `FluidRateTableTest` 17, `PendingRequestTest` 12, `ContextMenuLayoutTest` 11, `PaymentSplitTest` 8, `XppMembersStatusTest` 6, `MixinShadowPolicyTest` 1（0.2.0 历史记录；`PaymentSplit` 已由 `PaymentChain` 取代，旧类与旧测试已删除） |
 | jar | — | `build/libs/waystone_xp_payment-0.2.0+mc1.21.1.jar`, 155,417 bytes, sha256 `e6012a103bf25096555bcafbbfad4e5399abcaec304692782a5089f0cfbf8118` |
 | version inside the jar | read `META-INF/neoforge.mods.toml` out of that jar | `version = "0.2.0"`, expanded at build time from `mod_version` in `gradle.properties:13` |
 | published asset | GitHub release `v0.2.0` (tag on `5a96493`) | `state=uploaded`, `size=155417`, `digest=sha256:e6012a10…` — byte-identical to the local jar |

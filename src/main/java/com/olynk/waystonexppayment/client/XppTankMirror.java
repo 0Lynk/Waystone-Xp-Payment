@@ -12,15 +12,11 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 import com.olynk.waystonexppayment.net.XppTankSubscribePayload;
+import com.olynk.waystonexppayment.net.XppNetwork;
 import com.olynk.waystonexppayment.net.XppTankSyncPayload;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-//? if <1.21.11 {
-import net.neoforged.neoforge.network.PacketDistributor;
-//?} else {
-/*import net.neoforged.neoforge.client.network.ClientPacketDistributor;
-*///?}
 
 /**
  * What the server last said about the tank slots this client cannot see itself.
@@ -76,7 +72,7 @@ public final class XppTankMirror {
         }
         OBSERVED.clear();
         for (XppTankSubscribePayload payload : outgoing) {
-            PacketDistributor.sendToServer(payload);
+            XppNetwork.sendToServer(payload);
         }
     }
 

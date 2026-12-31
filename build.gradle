@@ -97,6 +97,20 @@ if (isLegacyForge) {
         add sourceSets.main, "${mod_id}.refmap.json"
         config "${mod_id}.mixins.json"
     }
+
+    // The modern client preview hooks depend on Waystones' WarpRequirement API (Waystones 15+/NeoForge). On
+    // 1.20.1 (Waystones 14) the button state is driven by the legacy client classes in src/legacy/java instead;
+    // those files are kept out of the generated tree because an inactive Stonecutter branch cannot hold javadoc
+    // whose closing comment marker would terminate the wrapping block comment.
+    sourceSets.main.java.srcDir rootProject.file('src/legacy/java')
+    sourceSets.main.java.exclude(
+            'com/olynk/waystonexppayment/client/ClientFluidPaymentRenderer.java',
+            'com/olynk/waystonexppayment/client/ClientFluidPaymentRequirement.java',
+            'com/olynk/waystonexppayment/client/XppClientRequirements.java',
+            'com/olynk/waystonexppayment/client/XppClientEvents.java',
+            'com/olynk/waystonexppayment/client/XppClientTickEvents.java',
+            'com/olynk/waystonexppayment/mixin/WaystonesApiClientMixin.java',
+            'com/olynk/waystonexppayment/mixin/WaystoneButtonClientMixin.java')
 } else {
     neoForge {
         version = project.neo_version
@@ -130,6 +144,15 @@ dependencies {
         implementation "net.blay09.mods:waystones-forge:${waystones_version}"
         implementation "net.blay09.mods:balm-forge:${balm_version}"
         annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+        // Forge 1.20.1's dependency graph asks for slf4j 1.8/log4j-core 2.8.1, but its own log4j-slf4j2-impl 2.19
+        // needs slf4j 2.x; align the project classpaths with the logging stack a 1.20.1 server actually boots.
+        configurations.configureEach {
+            resolutionStrategy {
+                force 'org.slf4j:slf4j-api:2.0.0'
+                force 'org.apache.logging.log4j:log4j-api:2.19.0'
+                force 'org.apache.logging.log4j:log4j-core:2.19.0'
+            }
+        }
     } else {
         implementation "net.blay09.mods:waystones-neoforge:${waystones_version}"
         // Waystones' POM declares Balm as runtime-only, but the API we compile against (BalmEvent,
@@ -153,6 +176,10 @@ tasks.named('test', Test) {
     useJUnitPlatform()
     // Nodes run with versions/<version> as their project directory; tests read fixtures relative to the repo root.
     workingDir = rootProject.projectDir
+    // Legacy mixins live in src/legacy (plain Java, not stonecutter-processed), so point the policy test at them.
+    if (isLegacyForge) {
+        systemProperty 'xpp.mixin.dir', 'src/legacy/java/com/olynk/waystonexppayment/mixin'
+    }
     // MixinShadowPolicyTest loads the real target classes (Waystones and the vanilla client ones it inherits
     // from) to check that every @Shadow member is declared by its target. The NeoForge artifact that carries
     // the vanilla classes stays on the compile classpath only, so it has to be added here for the test run.
@@ -189,6 +216,18 @@ tasks.named('processResources', ProcessResources).configure {
     inputs.properties replaceProperties
     if (isLegacyForge) {
         exclude 'META-INF/neoforge.mods.toml'
+        // Forge 1.20.1 ships Mixin 0.8.5, which only understands JAVA_17 class files, and Waystones 14 has no
+        // requirement API for the modern client mixins. Swap in the legacy mixin list and refmap before packaging.
+        filesMatching('waystone_xp_payment.mixins.json') {
+            filter { String line ->
+                def mapped = line
+                        .replace('"compatibilityLevel": "JAVA_21"',
+                                '"compatibilityLevel": "JAVA_17",\n  "refmap": "waystone_xp_payment.refmap.json"')
+                        .replace('"WaystonesApiClientMixin"', '"LegacyWaystoneButtonClientMixin"')
+                        .replace('"WaystoneButtonClientMixin"', '"LegacyInventoryButtonMixin"')
+                mapped
+            }
+        }
     } else {
         exclude 'META-INF/mods.toml'
     }
@@ -270,6 +309,13 @@ tasks.named('jar', Jar) {
     // The mod jar is the single thing a player installs, so the core classes have to travel inside it. Core is
     // a code-organisation boundary, not a second mod: it ships no metadata and must not appear as one.
     from(project(':core').sourceSets.main.output)
+    if (isLegacyForge) {
+        // Forge 1.20.1 locates mixin configs through the jar manifest; NeoForge 1.21+ reads them from the mod
+        // metadata instead, so this attribute is only added on the legacy line.
+        manifest {
+            attributes 'MixinConfigs': "${mod_id}.mixins.json"
+        }
+    }
 }
 
 tasks.named('check') {

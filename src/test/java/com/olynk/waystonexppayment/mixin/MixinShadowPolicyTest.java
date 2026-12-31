@@ -34,9 +34,11 @@ import org.junit.jupiter.api.Test;
  */
 class MixinShadowPolicyTest {
 
-    private static final Path MIXIN_DIR =
-            Path.of("src", "main", "java", "com", "olynk", "waystonexppayment", "mixin");
-    private static final Pattern MIXIN_TARGET = Pattern.compile("@Mixin\\s*\\(\\s*([\\w.]+)\\.class\\s*\\)");
+    // Legacy nodes keep their mixins outside stonecutter's tree; the build points this property at that directory.
+    private static final Path MIXIN_DIR = Path.of(System.getProperty("xpp.mixin.dir",
+            Path.of("src", "main", "java", "com", "olynk", "waystonexppayment", "mixin").toString()));
+    private static final Pattern MIXIN_TARGET =
+            Pattern.compile("@Mixin\\s*\\(\\s*(?:value\\s*=\\s*)?([\\w.]+)\\.class");
     private static final Pattern IMPORT = Pattern.compile("^import\\s+([\\w.]+)\\s*;", Pattern.MULTILINE);
     /** Anchored: the annotation is only real code when a line starts with it (comments mention it in prose). */
     private static final Pattern SHADOW_LINE = Pattern.compile("^\\s*@Shadow\\b", Pattern.MULTILINE);

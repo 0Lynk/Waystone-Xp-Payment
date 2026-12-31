@@ -223,8 +223,11 @@ tasks.named('processResources', ProcessResources).configure {
                 def mapped = line
                         .replace('"compatibilityLevel": "JAVA_21"',
                                 '"compatibilityLevel": "JAVA_17",\n  "refmap": "waystone_xp_payment.refmap.json"')
-                        .replace('"WaystonesApiClientMixin"', '"LegacyWaystoneButtonClientMixin"')
-                        .replace('"WaystoneButtonClientMixin"', '"LegacyInventoryButtonMixin"')
+                        // LegacyInventoryButtonMixin hooks Waystones' server-side canUseInventoryButton check,
+                        // so it must be in the common list; a "client" entry never applies on a dedicated server.
+                        .replace('  "client": [', '  "mixins": [\n    "LegacyInventoryButtonMixin"\n  ],\n  "client": [')
+                        .replace('    "WaystonesApiClientMixin",', '')
+                        .replace('"WaystoneButtonClientMixin"', '"LegacyWaystoneButtonClientMixin"')
                 mapped
             }
         }

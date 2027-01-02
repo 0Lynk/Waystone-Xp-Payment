@@ -1477,7 +1477,7 @@ private boolean pendingClickDoubleClick;
 
     private boolean superMouseClicked(double mouseX, double mouseY, int button) {
 //? if <1.21.11 {
-        return superMouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(mouseX, mouseY, button);
 //?} else {
         /*return super.mouseClicked(pendingClickEvent, pendingClickDoubleClick);
 *///?}

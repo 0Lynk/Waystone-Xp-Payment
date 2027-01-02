@@ -58,8 +58,10 @@ public record FluidPaymentEffect(ShogiEffect<?> xp) implements ShogiEffect<Fluid
                 || (XppSettings.current().skipPaymentInCreative() && player.getAbilities().instabuild)) {
             return Either.left(new FluidPaymentInformation(0, 0, 0, 0));
         }
-        ShogiFluidPayments.Quote quote = ShogiFluidPayments.quote(player, context, required);
-        Either<FluidPaymentInformation, Object> outcome = context.statefulAggregate(PAYMENT_KEY, () -> quote, q -> {
+        // Quote lazily: it can publish tank state to the ledger, which must not happen for a cached duplicate
+        // effect call or a preview that never commits.
+        Either<FluidPaymentInformation, Object> outcome = context.statefulAggregate(
+                PAYMENT_KEY, () -> ShogiFluidPayments.quote(player, context, required), q -> {
             PaymentChain plan = q.plan();
             FluidPaymentInformation info = new FluidPaymentInformation(
                     plan.costXp(), plan.xpFromTanks(), plan.xpFromPlayer(), plan.missingXp());

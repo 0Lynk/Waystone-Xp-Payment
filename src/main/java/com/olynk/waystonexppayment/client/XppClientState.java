@@ -23,7 +23,11 @@ public final class XppClientState {
             // would only close when the server got around to closing it - a visible lag when walking away.
             menu.bind(payload.pos());
         }
+        //? if modern {
+        /*if (minecraft.gui.screen() instanceof XpPaymentTankScreen screen) {
+        *///?} else {
         if (minecraft.screen instanceof XpPaymentTankScreen screen) {
+        //?}
             screen.onState(payload);
         }
     }
@@ -35,7 +39,11 @@ public final class XppClientState {
      * stored copy would go stale in a way nothing would notice.
      */
     public static void acceptMembers(XppMembersPayload payload) {
+        //? if modern {
+        /*if (Minecraft.getInstance().gui.screen() instanceof XpPaymentTankScreen screen) {
+        *///?} else {
         if (Minecraft.getInstance().screen instanceof XpPaymentTankScreen screen) {
+        //?}
             screen.onMembers(payload);
         }
     }

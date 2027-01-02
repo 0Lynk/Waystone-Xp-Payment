@@ -6,8 +6,19 @@ import com.olynk.waystonexppayment.block.entity.XpPaymentTankBlockEntity;
 
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-//? if <1.21.11 {
+//? if modern {
+/*import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.FluidModel;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.fluid.FluidTintSource;
+*///?} else if <1.21.11 {
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -25,14 +36,18 @@ import net.minecraft.world.phys.Vec3;
 *///?}
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+//? if <26.1 {
 import net.minecraft.resources.ResourceLocation;
+//?}
 import net.minecraft.world.level.block.entity.BlockEntity;
 //? if legacy {
 import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.minecraftforge.fluids.FluidStack;
 //?} else {
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
+//?}
+//? if !legacy && <26.1 {
+import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 //?}
 
 import java.util.Map;
@@ -67,6 +82,9 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
     /** Keeps the fluid clear of the glass so the two surfaces do not fight over the same depth. */
     private static final float LEVEL_INSET = 0.25F;
 
+    // FULL_BRIGHT's packed value; 26.2 removed the helper class, but the coordinate is vanilla's.
+    private static final int FULL_BRIGHT = 0xF000F0;
+
     /** Below this the surface is thinner than a pixel and reads as a stray line rather than as liquid. */
     private static final float LOWEST_VISIBLE = 0.004F;
 
@@ -99,17 +117,17 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
         // glow the tank gives off.
         //? if legacy {
         int light = TankLight.packed(packedLight, fluid.getFluid().getFluidType().getLightLevel(fluid),
-                LightTexture.FULL_BRIGHT);
+                FULL_BRIGHT);
         //?} else {
         int light = TankLight.packed(packedLight, fluid.getFluidType().getLightLevel(fluid),
-                LightTexture.FULL_BRIGHT);
+                FULL_BRIGHT);
         //?}
         // RenderType.translucent() does not cull, which is why water is visible from below and why a winding mistake
         // here cannot make the fluid vanish; Create makes the same choice for its tanks.
         draw(pose.last(), buffers.getBuffer(RenderType.translucent()), sprite, properties.getTintColor(fluid), level,
                 light);
     }
-//?} else {
+//?} else if !modern {
     /*@Override
     public State createRenderState() {
         return new State();
@@ -138,9 +156,44 @@ public final class XpPaymentTankRenderer implements BlockEntityRenderer<XpPaymen
         }
         TextureAtlasSprite sprite = Minecraft.getInstance().getAtlasManager()
                 .get(new Material(TextureAtlas.LOCATION_BLOCKS, still));
-        int light = TankLight.packed(state.lightCoords, fluid.getFluidType().getLightLevel(fluid),
-                LightTexture.FULL_BRIGHT);
+        int light = TankLight.packed(state.lightCoords, fluid.getFluidType().getLightLevel(fluid), FULL_BRIGHT);
         int tint = properties.getTintColor(fluid);
+        collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),
+                (entry, buffer) -> draw(entry, buffer, sprite, tint, state.level, light));
+    }
+*///?} else {
+    /*@Override
+    public State createRenderState() {
+        return new State();
+    }
+
+    @Override
+    public void extractRenderState(XpPaymentTankBlockEntity tank, State state, float partialTick, Vec3 origin,
+            ModelFeatureRenderer.CrumblingOverlay crumbling) {
+        BlockEntityRenderer.super.extractRenderState(tank, state, partialTick, origin, crumbling);
+        state.fluid = tank.getTank().getFluid();
+        state.capacity = tank.getTank().getCapacity();
+        state.level = state.fluid.isEmpty() || state.capacity <= 0 ? 0F
+                : animationFor(tank).advance(state.fluid.getAmount() / (float) state.capacity, Util.getMillis());
+    }
+
+    @Override
+    public void submit(State state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
+        FluidStack fluid = state.fluid;
+        if (fluid.isEmpty() || state.capacity <= 0 || state.level < LOWEST_VISIBLE) {
+            return;
+        }
+        FluidState fluidState = fluid.getFluid().defaultFluidState();
+        FluidModel model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(fluidState);
+        TextureAtlasSprite sprite = model == null ? null : model.stillMaterial().sprite();
+        if (sprite == null) {
+            return;
+        }
+        int light = TankLight.packed(state.lightCoords, fluid.getFluidType().getLightLevel(fluid),
+                FULL_BRIGHT);
+        FluidTintSource tintSource = model.fluidTintSource();
+        // -1 is the renderer's "no tint" input; a fluid type without a tint source keeps its own colours.
+        int tint = tintSource != null ? tintSource.colorAsStack(fluid) : -1;
         collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),
                 (entry, buffer) -> draw(entry, buffer, sprite, tint, state.level, light));
     }

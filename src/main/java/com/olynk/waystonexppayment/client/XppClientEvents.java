@@ -3,7 +3,11 @@ package com.olynk.waystonexppayment.client;
 import com.olynk.waystonexppayment.WaystoneXpPaymentMod;
 import com.olynk.waystonexppayment.registry.XppRegistry;
 
+//? if !modern {
 import net.blay09.mods.waystones.client.requirement.RequirementClientRegistry;
+//?} else {
+/*import com.olynk.waystonexppayment.compat.shogi.ShogiClientIntegration;
+*///?}
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -38,7 +42,12 @@ public final class XppClientEvents {
     public static void onClientSetup(FMLClientSetupEvent event) {
         // Waystones registers its own renderers from its client setup; adding ours alongside them is enough,
         // because a renderer is looked up per requirement class and never replaced.
+        //? if modern {
+        ShogiClientIntegration.register();
+        //?} else {
+        /*
         RequirementClientRegistry.registerRenderer(ClientFluidPaymentRequirement.class,
                 new ClientFluidPaymentRenderer());
+        *///?}
     }
 }

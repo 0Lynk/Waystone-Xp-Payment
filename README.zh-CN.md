@@ -33,8 +33,8 @@
   <a href="https://github.com/0Lynk/Waystone-Xp-Payment/releases/latest">
     <img src="https://img.shields.io/github/v/release/0Lynk/Waystone-Xp-Payment?label=release" alt="最新版本">
   </a>
-  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%201.21.11-informational" alt="Minecraft 1.20.1、1.21.1 与 1.21.11">
-  <img src="https://img.shields.io/badge/Loaders-Forge%2047.x%20%7C%20NeoForge%2021.x-informational" alt="Forge 47.x 与 NeoForge 21.x">
+  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%201.21.11%20%7C%2026.2-informational" alt="Minecraft 1.20.1、1.21.1、1.21.11 与 26.2">
+  <img src="https://img.shields.io/badge/Loaders-Forge%2047.x%20%7C%20NeoForge%2021.x%20%7C%2026.x-informational" alt="Forge 47.x、NeoForge 21.x 与 NeoForge 26.x">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
   </a>
@@ -89,22 +89,23 @@
 | 1.20.1    | Forge 47.x       | 1.0.x               | ✅       |
 | 1.21.1    | NeoForge 21.1.x  | 1.0.x               | ✅       |
 | 1.21.11   | NeoForge 21.11.x | 1.0.x               | ✅       |
-| 26.2      | NeoForge 26.2.x  | —                   | ❌（移植进行中） |
+| 26.2      | NeoForge 26.2.x  | 1.0.x               | ✅（需要 Shogi） |
 | 其他版本  | —                | —                   | ❌       |
 
 - ✅ 表示该版本线受当前多版本分支支持，构建与单元测试通过。
 - ❌ 表示尚不支持，没有可用构建产物。
 
-本模组在 1.20.1 上面向 Forge **47.x**（47.2 及以上，构建使用 47.4.0），在 1.21.1 / 1.21.11 上面向 NeoForge
-**21.1.x / 21.11.x**，对应的 Waystones 最低版本为 **14.1.0 / 21.1.45 / 21.11.9**（构建使用 14.1.21+1.20.1、
-21.1.46+1.21.1 与 21.11.9）。
+本模组在 1.20.1 上面向 Forge **47.x**（47.2 及以上，构建使用 47.4.0），在 1.21.1 / 1.21.11 / 26.2 上面向 NeoForge
+**21.1.x / 21.11.x / 26.2.x**，对应的 Waystones 最低版本为 **14.1.0 / 21.1.45 / 21.11.9 / 26.2.0**（构建使用
+14.1.21+1.20.1、21.1.46+1.21.1、21.11.9 与 26.2.0.16，并搭配 Shogi 26.2.0.8）。26.2 接入 Waystones 的 Shogi
+规则引擎，需要 Waystones 已带入的 Shogi 前置库；付款通过一行显式 opt-in 规则启用（见下文）。
 
 <!-- 快速开始 -->
 ## 快速开始
 
 ### 要求
 
-- **运行必须**：Waystones（传送石碑）。
+- **运行必须**：Waystones（传送石碑）；26.2 还需要其前置库 Shogi（随 Waystones 依赖一并安装）。
 - **功能必须**：任意提供经验流体的模组。内置支持：末影接口（Ender IO）、工业先锋（Industrial Foregoing）、机械动力：附魔工业（Create: Enchantment Industry）、超越维度（Beyond Dimensions）、循环（Cyclic）、开放式方块（OpenBlocks Reborn）、精妙核心（Sophisticated Core）。
 - **联动模组**：FTB Teams，用于按队伍授权。
 - **客户端必须安装**：储罐界面、工具提示以及显示为不可用的传送条目都在客户端侧生效。
@@ -137,6 +138,24 @@
 
 > **注意**
 > 汇率不在此处配置。一种流体值多少经验值由数据包声明，这样整合包可以自带一套数字，其他模组新增的流体也不必等待新版本即可定价。
+
+**Minecraft 26.2（Shogi 规则）。** 付款为显式 opt-in。Waystones 26.2 由 Shogi 规则引擎决定传送需求，本模组随 jar
+附带一套完整的命名规则 `waystone_xp_payment:fluid_warp_requirements`。启用方式是在 `config/waystones.rules.json`
+（不存在则先创建为 `{}`）中把 Waystones 的传送需求指向它：执行 `/waystonexppayment rules migrate confirm` 可先备份再写入，
+或者手工加入：
+
+```json
+{
+  "waystones:warp_requirements": "use('waystone_xp_payment:fluid_warp_requirements')"
+}
+```
+
+模组不会自动改写用户文件。修改后执行 `/waystonexppayment rules check`：状态为 `ACTIVE` 表示生效，`INERT` 表示尚未 opt-in，
+`CONFLICT` 表示我方流体付款与 Shogi 原生经验扣费会同时成立，`CUSTOM_UNVERIFIED` 表示手写规则引用了无法静态核对的内容，
+`ERROR` 表示配置或规则解析失败；报告还会列出与官方模板的差异。运行时若出现冲突，或已 opt-in 的规则存在解析错误，传送会被
+阻断并通知管理员，而不是重复扣费或免费传送。附带规则保留了 Waystones 默认规则中的非经验成本：`damage_item(80)`（传送石碑耐久）
+与 `cooldown_cost('inventory_button', $inventory_button_cooldown)`（快捷按钮冷却）；修改或关闭它们的方式与后果见
+[`docs/26.2-Shogi规则集成.md`](docs/26.2-Shogi规则集成.md)。
 
 ### 整合包作者
 
@@ -214,21 +233,29 @@ ServerEvents.recipes(event => {
 /waystonexppayment access removeteam <队伍名>
 ```
 
+26.2 另有两条管理 Shogi 规则 opt-in 的子命令（预览不写任何文件；`confirm` 写入前先备份）：
+
+```text
+/waystonexppayment rules check
+/waystonexppayment rules migrate [confirm]
+```
+
 管理员权限与所有权是两回事：无论储罐属于谁，管理员都可以执行这些命令。
 
 <!-- 兼容性 -->
 ## 兼容性
 
-- 储罐按所在版本线暴露标准的方块流体处理器能力：1.20.1 Forge 为 `ForgeCapabilities.FLUID_HANDLER`，1.21.1 NeoForge 为 `Capabilities.FluidHandler.BLOCK`，1.21.11 NeoForge 为 `Capabilities.Fluid.BLOCK`（转移 API）。因此任何科技模组（Create、Mekanism、Thermal 等）的管道与储罐都可以向它灌液，不需要逐个模组适配。
+- 储罐按所在版本线暴露标准的方块流体处理器能力：1.20.1 Forge 为 `ForgeCapabilities.FLUID_HANDLER`，1.21.1 NeoForge 为 `Capabilities.FluidHandler.BLOCK`，1.21.11 与 26.2 NeoForge 为 `Capabilities.Fluid.BLOCK`（转移 API）。因此任何科技模组（Create、Mekanism、Thermal 等）的管道与储罐都可以向它灌液，不需要逐个模组适配。
 - 储罐同一时间只盛装一种流体；未被声明为经验流体的流体将被拒绝。
 - 声明了发光等级的流体将照亮储罐周围的区域；没有声明发光等级的流体不发光。
-- 经验**等级**要求（Waystones `warpRequirements` 中的 `ExperienceLevelRequirement`）不在储罐的覆盖范围内，仍由玩家自行支付。Waystones 的默认配置只使用经验点数，不使用经验等级。
+- 在 1.20.1、1.21.1、1.21.11 上，经验**等级**要求（Waystones `warpRequirements` 中的 `ExperienceLevelRequirement`）不在储罐的覆盖范围内，仍由玩家自行支付。Waystones 的默认配置只使用经验点数，不使用经验等级。
+- 在 26.2 上，Waystones 改用 Shogi 规则取代类型化的 `warpRequirements`。等级成本（`shogi:xp_level_cost`）不会被拦截；本模组自带的规则把原生经验点数成本替换为 `waystone_xp_payment:fluid_payment`，优先从储罐支付，不足部分才扣玩家经验余额。其他 Shogi 成本效果（物品、饥饿等）仍由 Shogi 正常结算。详见 [`docs/26.2-Shogi规则集成.md`](docs/26.2-Shogi规则集成.md)。
 
 <!-- 构建 -->
 ## 从源码构建
 
 ```bash
-# 构建其他受支持版本线时，把 1.21.1 换成 1.20.1 或 1.21.11。
+# 构建其他受支持版本线时，把 1.21.1 换成 1.20.1、1.21.11 或 26.2（26.2 需要 JDK 25）。
 ./gradlew :1.21.1:build             # jar 产物在 versions/1.21.1/build/libs
 ./gradlew :core:test :1.21.1:test   # 只运行单元测试
 ./gradlew :1.21.1:runServer         # 开发服务端冒烟测试（需要 run/ 下有 eula.txt）
@@ -258,7 +285,7 @@ ServerEvents.recipes(event => {
 
 **分工。** 仓库所有者作出全部设计与验收决策。AI 编码代理（DeepSeek Harness）负责编写代码、文档与提交信息。任何内容都要经所有者审阅后才会合并。
 
-**代码质量约束。** 一次改动在合并之前必须通过四道门：编译、单元测试（1.21.1/1.21.11 为 23 个套件、138 个测试，1.20.1 为 132 个测试，其中包含上面提到的两个守卫）、在开发服务端上执行的 RCON 冒烟测试，以及在真实整合包中的试玩。任何一道门失败都会拒绝合并；在本项目中，「先合并、以后再修」不是一个选项。
+**代码质量约束。** 一次改动在合并之前必须通过四道门：编译、单元测试（1.21.1/1.21.11/26.2 为 25 个套件、149 个测试，1.20.1 为 143 个测试，其中包含上面提到的两个守卫）、在开发服务端上执行的 RCON 冒烟测试，以及在真实整合包中的试玩。任何一道门失败都会拒绝合并；在本项目中，「先合并、以后再修」不是一个选项。
 
 **项目管理纪律。** 提交是原子化的，并使用约定前缀；文档与它所描述的代码在同一次改动中更新。设计与验收始终由人决定：AI 负责实现，每一处改动在落地前都由人审阅。
 

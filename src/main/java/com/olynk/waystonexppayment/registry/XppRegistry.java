@@ -114,8 +114,14 @@ public final class XppRegistry {
                 }
             });
 
+    //? if modern {
+    /*public static final Supplier<RecipeSerializer<XpFluidRecipe>> XP_FLUID_RECIPE_SERIALIZER =
+            RECIPE_SERIALIZERS.register("xp_fluid",
+                    () -> new RecipeSerializer<>(XpFluidRecipeSerializer.CODEC, XpFluidRecipeSerializer.STREAM_CODEC));
+*///?} else {
     public static final Supplier<XpFluidRecipeSerializer> XP_FLUID_RECIPE_SERIALIZER =
             RECIPE_SERIALIZERS.register("xp_fluid", XpFluidRecipeSerializer::new);
+    //?}
 
     /** No extra open-screen data is needed: the tank position arrives with the state payload. */
     public static final Supplier<MenuType<XpPaymentTankMenu>> XP_PAYMENT_TANK_MENU =

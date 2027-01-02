@@ -33,8 +33,8 @@
   <a href="https://github.com/0Lynk/Waystone-Xp-Payment/releases/latest">
     <img src="https://img.shields.io/github/v/release/0Lynk/Waystone-Xp-Payment?label=release" alt="Latest release">
   </a>
-  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%201.21.11-informational" alt="Minecraft 1.20.1, 1.21.1 and 1.21.11">
-  <img src="https://img.shields.io/badge/Loaders-Forge%2047.x%20%7C%20NeoForge%2021.x-informational" alt="Forge 47.x and NeoForge 21.x">
+  <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%201.21.11%20%7C%2026.2-informational" alt="Minecraft 1.20.1, 1.21.1, 1.21.11 and 26.2">
+  <img src="https://img.shields.io/badge/Loaders-Forge%2047.x%20%7C%20NeoForge%2021.x%20%7C%2026.x-informational" alt="Forge 47.x, NeoForge 21.x and NeoForge 26.x">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
   </a>
@@ -94,15 +94,16 @@ another mod can be priced without waiting for a new release of this one.
 | 1.20.1    | Forge 47.x       | 1.0.x               | ✅             |
 | 1.21.1    | NeoForge 21.1.x  | 1.0.x               | ✅             |
 | 1.21.11   | NeoForge 21.11.x | 1.0.x               | ✅             |
-| 26.2      | NeoForge 26.2.x  | —                   | ❌ (port in progress) |
+| 26.2      | NeoForge 26.2.x  | 1.0.x               | ✅ (Shogi required) |
 | other     | —                | —                   | ❌             |
 
 - ✅ - Supported by this multi-version branch; builds and unit tests pass for this line.
 - ❌ - Not supported yet; no working build exists for this version.
 
-The mod targets Forge **47.x** (47.2+, built against 47.4.0) on 1.20.1 and NeoForge **21.1.x / 21.11.x** on
-1.21.1 / 1.21.11, with Waystones **14.1.0+ / 21.1.45+ / 21.11.9+** respectively (built against 14.1.21+1.20.1,
-21.1.46+1.21.1 and 21.11.9).
+The mod targets Forge **47.x** (47.2+, built against 47.4.0) on 1.20.1 and NeoForge **21.1.x / 21.11.x / 26.2.x** on
+1.21.1 / 1.21.11 / 26.2, with Waystones **14.1.0+ / 21.1.45+ / 21.11.9+ / 26.2.0+** respectively (built against 14.1.21+1.20.1,
+21.1.46+1.21.1, 21.11.9 and 26.2.0.16 with Shogi 26.2.0.8). On 26.2 the mod integrates with Waystones' Shogi rule engine
+and requires the Shogi library mod that Waystones pulls in; payment is enabled with one opt-in rule line (see below).
 
 <!-- GETTING STARTED -->
 ## Getting Started
@@ -116,9 +117,10 @@ The mod targets Forge **47.x** (47.2+, built against 47.4.0) on 1.20.1 and NeoFo
 - **Optional integration**: [FTB Teams](https://www.curseforge.com/minecraft/mc-mods/ftb-teams-forge), for per-team
   access lists.
 
-Install the loader for your Minecraft version — Forge 47.x for 1.20.1, NeoForge 21.1.x for 1.21.1, or NeoForge
-21.11.x for 1.21.11 — then the matching [Waystones](https://modrinth.com/mod/waystones) build (minimum 14.1.0 on
-1.20.1, 21.1.45 on 1.21.1, 21.11.9 on 1.21.11; Balm comes with it), then drop
+Install the loader for your Minecraft version — Forge 47.x for 1.20.1, NeoForge 21.1.x for 1.21.1, NeoForge
+21.11.x for 1.21.11, or NeoForge 26.2.x for 26.2 — then the matching [Waystones](https://modrinth.com/mod/waystones)
+build (minimum 14.1.0 on 1.20.1, 21.1.45 on 1.21.1, 21.11.9 on 1.21.11, 26.2.0 on 26.2, which brings Shogi and
+Balm as dependencies), then drop
 `waystone_xp_payment-<version>+mc<minecraft>.jar` from
 [releases](https://github.com/0Lynk/Waystone-Xp-Payment/releases/latest) into your `mods` folder.
 
@@ -158,6 +160,26 @@ block tag does not change what a payment charges.
 > **Note**
 > Rates are not configured here. How much a fluid is worth is a datapack question, so that a modpack can ship its own
 > numbers and a fluid added by another mod can be priced without a new release.
+
+**On Minecraft 26.2 (Shogi rules).** Payment is opt-in. Waystones 26.2 reads warp requirements from its Shogi rule
+engine, and the jar ships a complete named rule set, `waystone_xp_payment:fluid_warp_requirements`. To use it, open
+`config/waystones.rules.json` (create it as `{}` if missing) and point Waystones' warp requirement at ours — either run
+`/waystonexppayment rules migrate confirm` for a backed-up change, or add the line by hand:
+
+```json
+{
+  "waystones:warp_requirements": "use('waystone_xp_payment:fluid_warp_requirements')"
+}
+```
+
+Nothing is rewritten automatically. Run `/waystonexppayment rules check` after editing; it reports whether the rule is
+`ACTIVE`, still `INERT` (not opted in), `CONFLICT` (our fluid payment and a native Shogi XP cost would both charge),
+`CUSTOM_UNVERIFIED` (hand-written rules reference something we cannot verify) or `ERROR`, and lists every difference
+from the shipped template. On a `CONFLICT` at runtime, or an `ERROR` in the opted-in rule, teleports are blocked with
+an operator message rather than charging twice or for free. The shipped rule keeps the non-XP costs of the Waystones
+defaults — `damage_item(80)` for warp stones and `cooldown_cost('inventory_button', $inventory_button_cooldown)` for
+inventory-button warps — and documents how to change or drop them in
+[`docs/26.2-Shogi规则集成.md`](docs/26.2-Shogi规则集成.md).
 
 ### For Modpack Developers
 
@@ -257,25 +279,36 @@ Operators (permission level 2) can use these while looking at a tank, and from t
 /waystonexppayment access removeteam <name>
 ```
 
+On 26.2 two more subcommands manage the Shogi rule opt-in (preview writes nothing; `confirm` backs up the file first):
+
+```
+/waystonexppayment rules check
+/waystonexppayment rules migrate [confirm]
+```
+
 The operator right is separate from ownership: it works regardless of who owns the tank.
 
 <!-- COMPATIBILITY -->
 ## Compatibility
 
-- The tank exposes the standard block fluid-handler capability for its loader line: `ForgeCapabilities.FLUID_HANDLER`
+ - The tank exposes the standard block fluid-handler capability for its loader line: `ForgeCapabilities.FLUID_HANDLER`
   on 1.20.1 Forge, `Capabilities.FluidHandler.BLOCK` on 1.21.1 NeoForge, and `Capabilities.Fluid.BLOCK` (the transfer
-  API) on 1.21.11 NeoForge. Pipes and tanks from tech mods (Create, Mekanism, Thermal, …) can fill it without a per-mod
+  API) on 1.21.11 and 26.2 NeoForge. Pipes and tanks from tech mods (Create, Mekanism, Thermal, …) can fill it without a per-mod
   integration.
 - The tank holds a single fluid at a time; a fluid that is not declared as experience is rejected.
 - Fluids that declare a light level light the room around the tank; fluids that do not stay unlit.
-- XP **level** requirements (`ExperienceLevelRequirement` in Waystones' `warpRequirements`) are not covered by the
-  tank; the player still pays those. The default Waystones configuration only uses XP points.
+ - On 1.20.1, 1.21.1 and 1.21.11, XP **level** requirements (`ExperienceLevelRequirement` in Waystones' `warpRequirements`)
+  are not covered by the tank; the player still pays those. The default Waystones configuration only uses XP points.
+ - On 26.2, Waystones replaced typed `warpRequirements` with Shogi rules. Level costs (`shogi:xp_level_cost`) are
+  never intercepted; the mod's own rule replaces the native XP-point costs with `waystone_xp_payment:fluid_payment`,
+  which pays from tanks first and only charges the player's XP balance for the shortfall. Other Shogi cost effects
+  (such as item or hunger costs) are left to Shogi and still apply. See [`docs/26.2-Shogi规则集成.md`](docs/26.2-Shogi规则集成.md).
 
 <!-- BUILDING -->
 ## Building From Source
 
 ```bash
-# Substitute 1.20.1 or 1.21.11 for 1.21.1 to build another supported line.
+# Substitute 1.20.1, 1.21.11 or 26.2 for 1.21.1 to build another supported line (26.2 needs JDK 25).
 ./gradlew :1.21.1:build             # jar in versions/1.21.1/build/libs
 ./gradlew :core:test :1.21.1:test   # unit tests only
 ./gradlew :1.21.1:runServer         # dev server smoke test (needs an eula.txt in run/)
@@ -309,8 +342,8 @@ The project uses a fixed AI-assisted development workflow with explicit quality 
 **Roles.** The repository owner makes every design and acceptance decision. The AI coding agent (DeepSeek Harness)
 writes code, documentation and commit messages. Nothing merges without the owner reviewing it first.
 
-**Code quality constraints.** A change has to pass four gates before it can merge: compilation, unit tests (23 suites
-and 138 tests on 1.21.1/1.21.11, 132 on 1.20.1, including the two guards above), an RCON smoke test on a development
+**Code quality constraints.** A change has to pass four gates before it can merge: compilation, unit tests (25 suites
+and 149 tests on 1.21.1/1.21.11/26.2, 143 on 1.20.1, including the two guards above), an RCON smoke test on a development
 server, and playtesting in a real modpack. Failing any gate rejects the merge; "merge now, fix later" is not an option here.
 
 **Project management discipline.** Commits are atomic and use conventional prefixes, and documentation is updated in

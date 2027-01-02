@@ -11,6 +11,9 @@ import com.olynk.waystonexppayment.command.XppCommands;
 import com.olynk.waystonexppayment.fluid.FluidDeclaration;
 import com.olynk.waystonexppayment.fluid.FluidRates;
 import com.olynk.waystonexppayment.recipe.XpFluidRecipe;
+//? if modern {
+import com.olynk.waystonexppayment.compat.shogi.ShogiRulesIntegration;
+//?}
 //? if !legacy {
 //? if <1.21.11 {
 import com.olynk.waystonexppayment.registry.XppRegistry;
@@ -95,6 +98,9 @@ public final class XppGameEvents {
         WaystoneXpPaymentMod.LOGGER.info("Loaded {} experience fluid declaration(s), {} fluid(s) in the table",
                 declarations.size(), FluidRates.table().declaredCount());
         warnAboutConflicts(declarations);
+        //? if modern {
+        ShogiRulesIntegration.afterReload(server);
+        //?}
     }
 
     private static FluidDeclaration toDeclaration(XpFluidRecipe recipe, ResourceLocation id,

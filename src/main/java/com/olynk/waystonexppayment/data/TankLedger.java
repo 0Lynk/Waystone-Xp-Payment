@@ -113,11 +113,20 @@ public final class TankLedger extends SavedData {
     // Encoding the primary ledger copies its rows into the mirror and marks the mirror dirty, which is how the
     // old save() hook kept the two files in step.
     public static final Codec<TankLedger> CODEC = CompoundTag.CODEC.xmap(TankLedger::fromTag, TankLedger::toTag);
-
-    public static final SavedDataType<TankLedger> DATA_TYPE =
+*///?}
+//? if >=1.21.11 && !modern {
+    /*public static final SavedDataType<TankLedger> DATA_TYPE =
             new SavedDataType<>(DATA_NAME, TankLedger::new, CODEC);
     public static final SavedDataType<TankLedger> MIRROR_TYPE =
             new SavedDataType<>(DATA_NAME + MIRROR_SUFFIX, TankLedger::new, CODEC);
+*///?}
+//? if modern {
+    /*public static final SavedDataType<TankLedger> DATA_TYPE =
+            new SavedDataType<>(Identifier.fromNamespaceAndPath(WaystoneXpPaymentMod.MOD_ID, DATA_NAME),
+                    TankLedger::new, CODEC);
+    public static final SavedDataType<TankLedger> MIRROR_TYPE =
+            new SavedDataType<>(Identifier.fromNamespaceAndPath(WaystoneXpPaymentMod.MOD_ID, DATA_NAME + MIRROR_SUFFIX),
+                    TankLedger::new, CODEC);
 *///?}
 
     public static TankLedger get(MinecraftServer server) {

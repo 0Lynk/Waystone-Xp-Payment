@@ -131,7 +131,7 @@ public final class XppServerHandler {
     private static void deny(XpPaymentTankBlockEntity tank, ServerPlayer player, XppAccessPayload payload,
                              String reason) {
         log(tank, player, "refused " + payload.action() + ": " + reason, payload.target(), payload.label());
-        player.displayClientMessage(Component.translatable("access.no_permission"), false);
+        notify(player, Component.translatable("access.no_permission"));
         XppStatePayload.sendTo(player, payload.pos(), tank, TeamResolvers.get().teamsOf(player));
     }
 
@@ -171,7 +171,7 @@ public final class XppServerHandler {
             }
             WaystoneXpPaymentMod.LOGGER.info("Tank {} claimed by {} [uuid={}]",
                     tank.getBlockPos().toShortString(), name, player.getUUID());
-            player.displayClientMessage(Component.translatable("access.claimed", name), false);
+            notify(player, Component.translatable("access.claimed", name));
         }
         tank.setChanged();
     }
@@ -205,7 +205,16 @@ public final class XppServerHandler {
      * A message needs no wire change, and the status byte stays reserved for the outcomes it already describes.
      */
     private static void reportFull(ServerPlayer player) {
-        player.displayClientMessage(Component.translatable("access.list_full", AccessList.MAX_ENTRIES), false);
+        notify(player, Component.translatable("access.list_full", AccessList.MAX_ENTRIES));
+    }
+
+    /** 26.2 removed ServerPlayer.displayClientMessage; older lines keep the action-bar-overlay flag false. */
+    private static void notify(ServerPlayer player, Component message) {
+        //? if modern {
+        /*player.sendSystemMessage(message, false);
+        *///?} else {
+        player.displayClientMessage(message, false);
+        //?}
     }
 
     /**

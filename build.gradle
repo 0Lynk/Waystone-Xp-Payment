@@ -34,6 +34,14 @@ stonecutter {
             replace 'guiGraphics\\.pose\\(\\)\\.translate\\(leftPos, topPos, 0\\);', 'guiGraphics.pose().translate((float) leftPos, (float) topPos);', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
             replace 'guiGraphics\\.blitSprite\\(', 'guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, ', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
         }
+        // 26.2 renamed the GUI drawing context and its text/outline methods. These rewrites run only on the
+        // 26.x nodes so older render paths keep their original signatures.
+        regex(sc.current.parsed.matches('>=26.1')) {
+            replace 'GuiGraphics', 'GuiGraphicsExtractor', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'guiGraphics\\.drawString\\(', 'guiGraphics.text(', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'guiGraphics\\.drawCenteredString\\(', 'guiGraphics.centeredText(', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+            replace 'guiGraphics\\.renderOutline\\(', 'guiGraphics.outline(', '\\b__stonecutter_unused__\\b', '__stonecutter_unused__'
+        }
     }
 }
 if (isLegacyForge) {
@@ -110,8 +118,25 @@ if (isLegacyForge) {
             'com/olynk/waystonexppayment/client/XppClientEvents.java',
             'com/olynk/waystonexppayment/client/XppClientTickEvents.java',
             'com/olynk/waystonexppayment/mixin/WaystonesApiClientMixin.java',
-            'com/olynk/waystonexppayment/mixin/WaystoneButtonClientMixin.java')
+            'com/olynk/waystonexppayment/mixin/WaystoneButtonClientMixin.java',
+            'com/olynk/waystonexppayment/compat/shogi/**')
 } else {
+    if (isModern) {
+        // Waystones 26.2 replaced WarpRequirement with Shogi rules; the fluid payment path moves into
+        // compat/shogi and these classes have no API left to compile against on 26.x.
+        sourceSets.main.java.exclude(
+                'com/olynk/waystonexppayment/client/ClientFluidPaymentRenderer.java',
+                'com/olynk/waystonexppayment/client/ClientFluidPaymentRequirement.java',
+                'com/olynk/waystonexppayment/client/XppClientRequirements.java',
+                'com/olynk/waystonexppayment/payment/FluidPaymentRequirement.java',
+                'com/olynk/waystonexppayment/payment/XpRequirementScanner.java',
+                'com/olynk/waystonexppayment/mixin/WaystonesApiClientMixin.java',
+                'com/olynk/waystonexppayment/mixin/WaystoneButtonClientMixin.java',
+                'com/olynk/waystonexppayment/event/XppTeleportHandler.java')
+    } else {
+        // The Shogi adapter is compiled only against 26.x APIs.
+        sourceSets.main.java.exclude('com/olynk/waystonexppayment/compat/shogi/**')
+    }
     neoForge {
         version = project.neo_version
 
@@ -158,6 +183,11 @@ dependencies {
         // Waystones' POM declares Balm as runtime-only, but the API we compile against (BalmEvent,
         // Balm.getEvents) lives there, so it has to be on the compile classpath too.
         implementation "net.blay09.mods:balm-neoforge:${balm_version}"
+        if (isModern) {
+            // The rule diagnostics and migration command use Shogi's own parser and loader from the impl jar;
+            // runtime presence is guaranteed by Waystones' required shogi dependency.
+            compileOnly "net.blay09.mods:shogi-neoforge:${shogi_version}"
+        }
     }
 
     // FTB Teams is a soft dependency reached through reflection (see FtbTeamsResolver), so the build does not
@@ -179,6 +209,9 @@ tasks.named('test', Test) {
     // Legacy mixins live in src/legacy (plain Java, not stonecutter-processed), so point the policy test at them.
     if (isLegacyForge) {
         systemProperty 'xpp.mixin.dir', 'src/legacy/java/com/olynk/waystonexppayment/mixin'
+    }
+    if (isModern) {
+        systemProperty 'xpp.mixin.none', 'true'
     }
     // MixinShadowPolicyTest loads the real target classes (Waystones and the vanilla client ones it inherits
     // from) to check that every @Shadow member is declared by its target. The NeoForge artifact that carries
@@ -212,6 +245,13 @@ tasks.named('processResources', ProcessResources).configure {
             waystones_version_range: waystones_version_range,
             ftbteams_version_range : ftbteams_version_range,
             kubejs_version_range   : kubejs_version_range,
+            shogi_version_range    : findProperty('shogi_version_range') ?: '',
+            shogi_dependency       : isModern ? '[[dependencies.' + mod_id + ']]\n' +
+                    'modId = "shogi"\n' +
+                    'type = "required"\n' +
+                    'versionRange = "' + (findProperty('shogi_version_range') ?: '') + '"\n' +
+                    'ordering = "AFTER"\n' +
+                    'side = "BOTH"' : '',
     ]
     inputs.properties replaceProperties
     if (isLegacyForge) {
@@ -233,6 +273,15 @@ tasks.named('processResources', ProcessResources).configure {
         }
     } else {
         exclude 'META-INF/mods.toml'
+        if (isModern) {
+            // Both client mixins target the retired WarpRequirement flow; 26.2 uses Shogi renderers instead.
+            filesMatching('waystone_xp_payment.mixins.json') {
+                filter { String line ->
+                    line.replace('    "WaystonesApiClientMixin",', '')
+                            .replace('"WaystoneButtonClientMixin"', '')
+                }
+            }
+        }
     }
     filesMatching([modMetadataFile]) {
         expand replaceProperties

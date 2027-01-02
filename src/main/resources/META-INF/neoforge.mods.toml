@@ -32,6 +32,8 @@ versionRange = "${waystones_version_range}"
 ordering = "AFTER"
 side = "BOTH"
 
+${shogi_dependency}
+
 [[dependencies.${mod_id}]]
 modId = "ftbteams"
 type = "optional"

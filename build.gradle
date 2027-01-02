@@ -111,6 +111,10 @@ if (isLegacyForge) {
     // those files are kept out of the generated tree because an inactive Stonecutter branch cannot hold javadoc
     // whose closing comment marker would terminate the wrapping block comment.
     sourceSets.main.java.srcDir rootProject.file('src/legacy/java')
+    // 1.20.1's shaped-recipe result key is "item" and its datapack directories are plural, so the crafting
+    // recipe lives in the legacy resource tree instead of being rewritten by a brittle content filter.
+    sourceSets.main.resources.srcDir rootProject.file('src/legacy/resources')
+    sourceSets.main.resources.exclude('data/waystone_xp_payment/recipe/xp_payment_tank.json')
     sourceSets.main.java.exclude(
             'com/olynk/waystonexppayment/client/ClientFluidPaymentRenderer.java',
             'com/olynk/waystonexppayment/client/ClientFluidPaymentRequirement.java',
@@ -256,6 +260,16 @@ tasks.named('processResources', ProcessResources).configure {
     inputs.properties replaceProperties
     if (isLegacyForge) {
         exclude 'META-INF/neoforge.mods.toml'
+        // 1.20.1 still uses the plural datapack directories; 1.21 renamed them to singular. Without this map
+        // the game never sees the fluid-rate recipes or the block loot table on the legacy line.
+        eachFile { details ->
+            if (details.path.startsWith('data/waystone_xp_payment/recipe/')) {
+                details.path = 'data/waystone_xp_payment/recipes/' + details.path.substring('data/waystone_xp_payment/recipe/'.length())
+            }
+            if (details.path.startsWith('data/waystone_xp_payment/loot_table/')) {
+                details.path = 'data/waystone_xp_payment/loot_tables/' + details.path.substring('data/waystone_xp_payment/loot_table/'.length())
+            }
+        }
         // Forge 1.20.1 ships Mixin 0.8.5, which only understands JAVA_17 class files, and Waystones 14 has no
         // requirement API for the modern client mixins. Swap in the legacy mixin list and refmap before packaging.
         filesMatching('waystone_xp_payment.mixins.json') {

@@ -124,8 +124,13 @@ public final class XppGameEvents {
         // Relative to the pack root: the resource manager prepends "data/<namespace>/", so adding the type
         // directory here looks up "data/<ns>/data/recipe/..." and silently never matches, which is how every
         // declaration ended up attributed to "unknown" and pack priority degraded to recipe-id order.
+        //? if legacy {
+        ResourceLocation file = ResourceLocation.fromNamespaceAndPath(recipeId.getNamespace(),
+                "recipes/" + recipeId.getPath() + ".json");
+        //?} else {
         ResourceLocation file = ResourceLocation.fromNamespaceAndPath(recipeId.getNamespace(),
                 "recipe/" + recipeId.getPath() + ".json");
+        //?}
         return resources.getResource(file).map(Resource::sourcePackId).orElse("unknown");
     }
 

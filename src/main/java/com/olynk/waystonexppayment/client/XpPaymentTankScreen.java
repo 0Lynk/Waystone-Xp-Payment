@@ -1907,7 +1907,7 @@ private boolean pendingClickDoubleClick;
 
     private boolean superKeyPressed(int keyCode, int scanCode, int modifiers) {
 //? if <1.21.11 {
-        return superKeyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(keyCode, scanCode, modifiers);
 //?} else {
         /*return super.keyPressed(pendingKeyEvent);
 *///?}

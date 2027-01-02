@@ -46,19 +46,12 @@ public final class ShogiTeleportGuard {
         requirements.right().ifPresent(list -> checkList(event, player, list));
     }
 
-    private static void checkList(WaystoneTeleportEvent.Before event, ServerPlayer player, List<Object> list) {
-        boolean fluidPayment = false;
-        boolean nativeXpCost = false;
-        for (Object requirement : list) {
-            if (requirement instanceof FluidPaymentInformation info && info.costXp() > 0) {
-                fluidPayment = true;
-            } else if (requirement instanceof ExperiencePointsCostInformation xp && xp.required() > 0) {
-                nativeXpCost = true;
-            } else if (requirement instanceof ExperienceLevelCostInformation xp && xp.required() > 0) {
-                nativeXpCost = true;
-            }
-        }
-        if (!fluidPayment || !nativeXpCost) {
+    private static void checkList(WaystoneTeleportEvent.Before event, ServerPlayer player, List<?> list) {
+        // AggregateEffect returns nested list entries without flattening use()-imported aggregates, so a rule
+        // combining a default xp assignment with use(our rule) hides both costs inside nested lists.
+        boolean[] found = new boolean[2];
+        scanRequirements(list, found);
+        if (!found[0] || !found[1]) {
             return;
         }
         event.setCanceled(true);
@@ -69,6 +62,20 @@ public final class ShogiTeleportGuard {
                 playerName);
         notifyOperators(player, Component.translatable(
                 "message.waystone_xp_payment.rules.conflict_runtime", playerName));
+    }
+
+    private static void scanRequirements(List<?> list, boolean[] found) {
+        for (Object requirement : list) {
+            if (requirement instanceof List<?> nested) {
+                scanRequirements(nested, found);
+            } else if (requirement instanceof FluidPaymentInformation info && info.costXp() > 0) {
+                found[0] = true;
+            } else if (requirement instanceof ExperiencePointsCostInformation xp && xp.required() > 0) {
+                found[1] = true;
+            } else if (requirement instanceof ExperienceLevelCostInformation xp && xp.required() > 0) {
+                found[1] = true;
+            }
+        }
     }
 
     private static void notifyOperators(ServerPlayer player, Component message) {

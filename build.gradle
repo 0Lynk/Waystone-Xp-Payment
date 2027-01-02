@@ -1,3 +1,6 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
 plugins {
     id 'java-library'
     id 'checkstyle'
@@ -294,6 +297,21 @@ tasks.named('processResources', ProcessResources).configure {
                     line.replace('    "WaystonesApiClientMixin",', '')
                             .replace('"WaystoneButtonClientMixin"', '')
                 }
+            }
+        }
+        // 1.21.2 replaced {"item": "..."} ingredient objects with compact item-id strings; 1.21.1 still
+        // requires the object form, so only the newer nodes rewrite the shared tank recipe after copy.
+        if (sc.current.parsed.matches '>=1.21.2') {
+            doLast {
+                def recipeFile = new File(destinationDir,
+                        'data/waystone_xp_payment/recipe/xp_payment_tank.json')
+                def recipe = new JsonSlurper().parseText(recipeFile.getText('UTF-8'))
+                recipe.key = recipe.key.collectEntries { symbol, ingredient ->
+                    def compact = ingredient instanceof Map && ingredient.size() == 1
+                            && ingredient.item instanceof String ? ingredient.item : ingredient
+                    [(symbol): compact]
+                }
+                recipeFile.setText(JsonOutput.prettyPrint(JsonOutput.toJson(recipe)) + '\n', 'UTF-8')
             }
         }
     }

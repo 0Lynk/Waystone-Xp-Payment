@@ -6,7 +6,11 @@ import com.mojang.logging.LogUtils;
 import com.olynk.waystonexppayment.config.XppConfig;
 import com.olynk.waystonexppayment.event.XppGameEvents;
 import com.olynk.waystonexppayment.event.XppModEvents;
+//? if !modern {
 import com.olynk.waystonexppayment.event.XppTeleportHandler;
+//?} else {
+/*import com.olynk.waystonexppayment.compat.shogi.ShogiTeleportGuard;
+*///?}
 //? if legacy {
 import com.olynk.waystonexppayment.net.XppNetwork;
 //?}
@@ -14,7 +18,7 @@ import com.olynk.waystonexppayment.registry.XppRegistry;
 
 //? if legacy {
 import net.blay09.mods.waystones.api.WaystoneTeleportEvent;
-//?} else {
+//?} else if <26.1 {
 /*import net.blay09.mods.waystones.api.event.WaystoneTeleportEvent;
 *///?}
 //? if legacy {
@@ -72,6 +76,7 @@ public final class WaystoneXpPaymentMod {
         modEventBus.addListener(XppModEvents::registerCapabilities);
         modEventBus.addListener(XppModEvents::buildCreativeTabs);
         modEventBus.addListener(XppModEvents::registerPayloads);
+        modEventBus.addListener(XppModEvents::onCommonSetup);
         modEventBus.addListener(XppModEvents::onConfigLoading);
         modEventBus.addListener(XppModEvents::onConfigReloading);
         NeoForge.EVENT_BUS.addListener(XppGameEvents::onServerStarted);
@@ -91,8 +96,10 @@ public final class WaystoneXpPaymentMod {
         Balm.getEvents().onEvent(WaystoneTeleportEvent.Post.class, XppTeleportHandler::onTeleportPost);
         //?} else if <1.21.11 {
         Balm.getEvents().onEvent(WaystoneTeleportEvent.Pre.class, XppTeleportHandler::onTeleportPre);
-        //?} else {
+        //?} else if <26.1 {
         /*WaystoneTeleportEvent.Before.EVENT.register(XppTeleportHandler::onTeleportPre);
+        *///?} else {
+        /*ShogiTeleportGuard.register();
         *///?}
     }
 }

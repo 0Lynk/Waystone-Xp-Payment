@@ -46,6 +46,11 @@ class MixinShadowPolicyTest {
 
     @Test
     void everyShadowedMemberIsDeclaredByItsTargetClass() throws IOException {
+        // 26.2+ uses Shogi's public renderer/resolver hooks and ships no mixins; the build sets this flag for
+        // nodes whose active source set has no mixins, so the guard applies to every other node as before.
+        if (Boolean.getBoolean("xpp.mixin.none")) {
+            return;
+        }
         assertTrue(Files.isDirectory(MIXIN_DIR), "mixin sources not found at " + MIXIN_DIR.toAbsolutePath());
 
         List<Path> sources;

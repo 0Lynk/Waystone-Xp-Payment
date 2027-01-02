@@ -9,17 +9,17 @@ import javax.annotation.Nullable;
 //? if legacy {
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.SimpleContainer;
-//?} else {
-/*import net.minecraft.core.HolderLookup;
-*///?}
+//?} else if !modern {
+import net.minecraft.core.HolderLookup;
+//?}
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 //? if >=1.21.11 {
-/*import net.minecraft.world.item.crafting.PlacementInfo;
+import net.minecraft.world.item.crafting.PlacementInfo;
 import net.minecraft.world.item.crafting.RecipeBookCategories;
 import net.minecraft.world.item.crafting.RecipeBookCategory;
-*///?}
+//?}
 //? if !legacy {
 import net.minecraft.world.item.crafting.RecipeInput;
 //?}
@@ -36,7 +36,7 @@ import net.minecraft.world.level.Level;
  * no recipe slot and cannot conflict with other mods.
  *
  * <pre>
- * { "type": "waystone_xp_payment:xp_fluid", "fluid": "create_enchantment_industry:experience", "xp_per_bucket": 1000 }
+ * { "type": "waystone_xp_payment:xp_fluid", "fluid": "create_enchantment_industry:experience", "xp_per_bucket": 200 }
  * { "type": "waystone_xp_payment:xp_fluid", "fluid": "some_mod:thin_xp", "xp_per_bucket": 0 }
  * </pre>
  */
@@ -44,8 +44,8 @@ public class XpFluidRecipe
         //? if legacy {
         implements Recipe<SimpleContainer>
         //?} else {
-        /*implements Recipe<RecipeInput>
-        *///?}
+        implements Recipe<RecipeInput>
+        //?}
 {
 
     // 1.20.1's RecipeManager keys recipes by the id passed to the serializer; Recipe#getId is abstract there.
@@ -81,7 +81,7 @@ public class XpFluidRecipe
         return id == null ? new ResourceLocation("waystone_xp_payment", "xp_fluid") : id;
     }
     //?} else {
-    /*public XpFluidRecipe(ResourceLocation fluid, double xpPerBucket) {
+    public XpFluidRecipe(ResourceLocation fluid, double xpPerBucket) {
         if (xpPerBucket < 0) {
             throw new IllegalArgumentException("xp_per_bucket must not be negative, was " + xpPerBucket);
         }
@@ -93,7 +93,7 @@ public class XpFluidRecipe
         this.fluid = fluid;
         this.xpPerBucket = xpPerBucket;
     }
-    *///?}
+    //?}
 
     public ResourceLocation fluid() {
         return fluid;
@@ -130,8 +130,8 @@ public class XpFluidRecipe
     public ItemStack assemble(SimpleContainer input, RegistryAccess registries) {
         return ItemStack.EMPTY;
     }
-    //?} else {
-    /*@Override
+    //?} else if !modern {
+    @Override
     public boolean matches(RecipeInput input, Level level) {
         return false;
     }
@@ -140,9 +140,30 @@ public class XpFluidRecipe
     public ItemStack assemble(RecipeInput input, HolderLookup.Provider registries) {
         return ItemStack.EMPTY;
     }
-    *///?}
+    //?} else {
+    @Override
+    public boolean matches(RecipeInput input, Level level) {
+        return false;
+    }
 
-//? if <1.21.11 {
+    @Override
+    public ItemStack assemble(RecipeInput input) {
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    public boolean showNotification() {
+        return false;
+    }
+
+    @Override
+    public String group() {
+        // A registration entry has no recipe-book group; 26.2 made the accessor abstract on Recipe.
+        return "";
+    }
+    //?}
+
+    //? if <1.21.11 {
     @Override
     public boolean canCraftInDimensions(int width, int height) {
         return false;
@@ -154,19 +175,19 @@ public class XpFluidRecipe
         return ItemStack.EMPTY;
     }
     //?} else {
-    /*@Override
+    @Override
     public ItemStack getResultItem(HolderLookup.Provider registries) {
         return ItemStack.EMPTY;
     }
-    *///?}
-//?}
+    //?}
+    //?}
 
     @Override
     public boolean isSpecial() {
         return true;
     }
 
-//? if <1.21.11 {
+    //? if <1.21.11 {
     @Override
     public RecipeSerializer<?> getSerializer() {
         return XppRegistry.XP_FLUID_RECIPE_SERIALIZER.get();
@@ -176,8 +197,8 @@ public class XpFluidRecipe
     public RecipeType<?> getType() {
         return XppRegistry.XP_FLUID_RECIPE_TYPE.get();
     }
-//?} else {
-    /*@Override
+    //?} else {
+    @Override
     public RecipeSerializer<? extends Recipe<RecipeInput>> getSerializer() {
         return XppRegistry.XP_FLUID_RECIPE_SERIALIZER.get();
     }
@@ -197,5 +218,5 @@ public class XpFluidRecipe
         // Never shown in the recipe book; 1.21.11 still requires a category, so use the generic one.
         return RecipeBookCategories.CRAFTING_MISC;
     }
-*///?}
+    //?}
 }

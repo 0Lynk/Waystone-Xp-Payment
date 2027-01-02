@@ -1,6 +1,9 @@
 package com.olynk.waystonexppayment.command;
 
 import java.util.List;
+//? if modern {
+import java.util.Locale;
+//?}
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,7 +17,17 @@ import com.olynk.waystonexppayment.auth.AccessList;
 import com.olynk.waystonexppayment.auth.TeamResolver;
 import com.olynk.waystonexppayment.auth.TeamResolvers;
 import com.olynk.waystonexppayment.block.entity.XpPaymentTankBlockEntity;
+//? if modern {
+import com.olynk.waystonexppayment.compat.shogi.ShogiRuleDiagnostics;
+import com.olynk.waystonexppayment.compat.shogi.ShogiRuleDiagnostics.Inspection;
+import com.olynk.waystonexppayment.compat.shogi.ShogiRuleDiagnostics.Migration;
+import com.olynk.waystonexppayment.compat.shogi.ShogiRuleDiagnostics.MigrationKind;
 import com.olynk.waystonexppayment.fluid.FluidRates;
+import com.olynk.waystonexppayment.rules.RuleAudit;
+//?}
+//? if !modern {
+import com.olynk.waystonexppayment.fluid.FluidRates;
+//?}
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -48,7 +61,7 @@ public final class XppCommands {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("waystonexppayment")
+        var root = Commands.literal("waystonexppayment")
                 //? if <1.21.11 {
                 .requires(source -> source.hasPermission(2))
 //?} else {
@@ -72,7 +85,15 @@ public final class XppCommands {
                         .then(Commands.literal("removeteam")
                                 .then(Commands.argument("name", StringArgumentType.greedyString())
                                         .executes(ctx -> removeTeam(ctx,
-                                                StringArgumentType.getString(ctx, "name")))))));
+                                                StringArgumentType.getString(ctx, "name"))))));
+        //? if modern {
+        root.then(Commands.literal("rules")
+                .then(Commands.literal("check").executes(XppCommands::rulesCheck))
+                .then(Commands.literal("migrate")
+                        .executes(XppCommands::rulesMigratePreview)
+                        .then(Commands.literal("confirm").executes(XppCommands::rulesMigrateConfirm))));
+        //?}
+        dispatcher.register(root);
     }
 
     private static int info(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -246,6 +267,90 @@ public final class XppCommands {
         }
         return null;
     }
+
+    //? if modern {
+    private static int rulesCheck(CommandContext<CommandSourceStack> ctx) {
+        Inspection inspection = ShogiRuleDiagnostics.inspect(ctx.getSource().getServer());
+        RuleAudit.Report report = inspection.report();
+        sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.check.status",
+                report.status().name()));
+        if (inspection.configExists()) {
+            sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.check.config",
+                    inspection.optInPresent(), inspection.customTopRule(), inspection.templateOverridden()));
+        } else {
+            sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.check.config_missing"));
+        }
+        for (RuleAudit.Finding finding : report.findings()) {
+            String key = "commands.waystone_xp_payment.rules.finding." + finding.name().toLowerCase(Locale.ROOT);
+            sendRules(ctx, Component.translatable(key));
+        }
+        for (String error : inspection.errors()) {
+            sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.check.error", error));
+        }
+        for (String difference : inspection.differences()) {
+            sendRules(ctx, Component.translatable(
+                    "commands.waystone_xp_payment.rules.check.difference", difference));
+        }
+        if (report.status() == RuleAudit.Status.INERT) {
+            sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.check.hint_inert"));
+        }
+        return report.isUsable() ? 1 : 0;
+    }
+
+    private static int rulesMigratePreview(CommandContext<CommandSourceStack> ctx) {
+        Migration migration = ShogiRuleDiagnostics.planMigration(ctx.getSource().getServer());
+        return reportMigration(ctx, migration, false);
+    }
+
+    private static int rulesMigrateConfirm(CommandContext<CommandSourceStack> ctx) {
+        Migration migration = ShogiRuleDiagnostics.applyMigration(ctx.getSource().getServer());
+        return reportMigration(ctx, migration, true);
+    }
+
+    private static int reportMigration(CommandContext<CommandSourceStack> ctx, Migration migration,
+            boolean applied) {
+        MigrationKind kind = migration.kind();
+        if (kind == MigrationKind.WRITE) {
+            sendRules(ctx, Component.translatable(applied
+                    ? "commands.waystone_xp_payment.rules.migrate.applied"
+                    : "commands.waystone_xp_payment.rules.migrate.preview"));
+            sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.migrate.target",
+                    migration.targetPath()));
+            if (migration.backupPath() != null) {
+                sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.migrate.backup",
+                        migration.backupPath()));
+            }
+            if (!migration.diffLines().isEmpty()) {
+                sendRules(ctx, Component.translatable(
+                        "commands.waystone_xp_payment.rules.migrate.diff_header"));
+                for (String line : migration.diffLines()) {
+                    sendRules(ctx, Component.translatable(
+                            "commands.waystone_xp_payment.rules.migrate.diff_line", line));
+                }
+            }
+            if (applied) {
+                sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.migrate.reload_hint"));
+            }
+            return 1;
+        }
+        if (kind == MigrationKind.NO_CHANGE) {
+            sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.migrate.no_change"));
+            return 1;
+        }
+        sendRules(ctx, Component.translatable(kind == MigrationKind.REFUSED_CUSTOM
+                ? "commands.waystone_xp_payment.rules.migrate.refused_custom"
+                : "commands.waystone_xp_payment.rules.migrate.refused_error", migration.reason()));
+        if (migration.backupPath() != null) {
+            sendRules(ctx, Component.translatable("commands.waystone_xp_payment.rules.migrate.backup",
+                    migration.backupPath()));
+        }
+        return 0;
+    }
+
+    private static void sendRules(CommandContext<CommandSourceStack> ctx, Component message) {
+        ctx.getSource().sendSuccess(() -> message, false);
+    }
+    //?}
 
     private static UUID parseUuid(String value) {
         try {

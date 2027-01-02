@@ -2,6 +2,9 @@ package com.olynk.waystonexppayment.event;
 
 import com.olynk.waystonexppayment.config.XppConfig;
 import com.olynk.waystonexppayment.config.XppSettings;
+//? if modern {
+import com.olynk.waystonexppayment.compat.shogi.ShogiRulesIntegration;
+//?}
 //? if !legacy {
 import com.olynk.waystonexppayment.client.XppClientState;
 import com.olynk.waystonexppayment.net.XppAccessPayload;
@@ -33,6 +36,15 @@ public final class XppModEvents {
 
     private XppModEvents() {
     }
+
+    //? if !legacy {
+    @SubscribeEvent
+    public static void onCommonSetup(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) {
+        //? if modern {
+        ShogiRulesIntegration.initialize();
+        //?}
+    }
+    //?}
 
     //? if legacy {
     @SubscribeEvent

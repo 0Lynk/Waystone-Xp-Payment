@@ -1,0 +1,14 @@
+[
+  "$xp_per_block = 0.01",
+  "$min_xp_cost = 0",
+  "$max_xp_cost = 27",
+  "$interdimensional_xp_cost = 27",
+  "$inventory_button_cooldown = '300s'",
+  "$uses_xp #= and(any(source(is_waystone), source(is_warp_stone)), not(target(is_fleeting_memorial)))",
+  "$uses_xp -> $fluid_trip_cost = $distance * $xp_per_block",
+  "$uses_xp + is_interdimensional -> $fluid_trip_cost = $interdimensional_xp_cost",
+  "$uses_xp -> $fluid_trip_cost = clamp($fluid_trip_cost, 0, $max_xp_cost)",
+  "$uses_xp -> waystone_xp_payment:fluid_payment($fluid_trip_cost)",
+  "is_warp_stone -> damage_item(80)",
+  "is_inventory_button -> cooldown_cost('inventory_button', $inventory_button_cooldown)"
+]

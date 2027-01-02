@@ -19,7 +19,8 @@ jobs:
             java: '21'
           - mc: 1.21.11
             java: '21'
-          # 26.2 stays out of the matrix until its Shogi migration lands and the node builds.
+          - mc: 26.2
+            java: '25'
     steps:
       - name: Checkout
         uses: actions/checkout@v4

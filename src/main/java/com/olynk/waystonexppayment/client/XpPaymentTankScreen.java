@@ -257,9 +257,13 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
     private long requestCounter = Util.getMillis();
 
     public XpPaymentTankScreen(XpPaymentTankMenu menu, Inventory inventory, Component title) {
+        //? if modern {
+        /*super(menu, inventory, title, PANEL_WIDTH, PANEL_HEIGHT);
+        *///?} else {
         super(menu, inventory, title);
         this.imageWidth = PANEL_WIDTH;
         this.imageHeight = PANEL_HEIGHT;
+        //?}
         this.titleLabelX = 8;
         this.titleLabelY = 8;
     }
@@ -699,11 +703,19 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
         }
     }
 
+    //? if modern {
+    /*@Override
+    public void extractRenderState(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        // Background, widgets and this screen's own content are drawn in one place so the list cannot end up
+        // under a widget the player is expected to click.
+        super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
+    *///?} else {
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         // Background, widgets and this screen's own content are drawn in one place so the list cannot end up
         // under a widget the player is expected to click.
         super.render(guiGraphics, mouseX, mouseY, partialTick);
+    //?}
         int localX = mouseX - leftPos;
         int localY = mouseY - topPos;
         expirePending();
@@ -732,13 +744,21 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
         // Screen.renderTooltip, which would otherwise paint over the row tooltip drawn here. Both are skipped
         // while the menu is open - the menu is the topmost layer and a tooltip is drawn last by construction.
         if (!menuOpen) {
+            //? if !modern {
             super.renderTooltip(guiGraphics, mouseX, mouseY);
+            //?}
             renderRowTooltip(guiGraphics, mouseX, mouseY);
         }
     }
 
+    //? if modern {
+    /*@Override
+    public void extractBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(guiGraphics, mouseX, mouseY, partialTick);
+    *///?} else {
     @Override
     protected void renderBg(GuiGraphics guiGraphics, float partialTick, int mouseX, int mouseY) {
+    //?}
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(leftPos, topPos, 0);
         guiGraphics.fill(0, 0, PANEL_WIDTH, PANEL_HEIGHT, COLOR_PANEL);
@@ -759,8 +779,13 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
      * No vanilla labels: the title is drawn by {@link #drawPool} and an item-inventory label would describe a
      * screen that has no slots.
      */
+    //? if modern {
+    /*@Override
+    protected void extractLabels(GuiGraphics guiGraphics, int mouseX, int mouseY) {
+    *///?} else {
     @Override
     protected void renderLabels(GuiGraphics guiGraphics, int mouseX, int mouseY) {
+    //?}
     }
 
     /**
@@ -770,12 +795,21 @@ public class XpPaymentTankScreen extends AbstractContainerScreen<XpPaymentTankMe
      * tooltips itself on the way out; a tooltip is the last thing drawn, so no drawing order can put the menu
      * above it.
      */
+    //? if modern {
+    /*@Override
+    protected void extractTooltip(GuiGraphics guiGraphics, int mouseX, int mouseY) {
+    *///?} else {
     @Override
     protected void renderTooltip(GuiGraphics guiGraphics, int mouseX, int mouseY) {
+    //?}
         if (menuOpen) {
             return;
         }
+        //? if modern {
+        /*super.extractTooltip(guiGraphics, mouseX, mouseY);
+        *///?} else {
         super.renderTooltip(guiGraphics, mouseX, mouseY);
+        //?}
     }
 
     private void drawPool(GuiGraphics guiGraphics) {
